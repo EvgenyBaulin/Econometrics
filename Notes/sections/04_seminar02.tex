@@ -1,0 +1,695 @@
+\section{Семинар 2. 5 октября 2026}
+
+
+На семинаре работаем с распределениями в Python, проверяем гипотезы о коэффициентах МНК на данных \texttt{swiss}, разбираемся, что меняет стандартизация переменных, и смотрим, сколько «значимых» коэффициентов можно получить на чистом шуме
+
+Используемые библиотеки и общие настройки (настройка оформления графиков plotly опущена):
+
+\begin{code}
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+import statsmodels.api as sm
+from sklearn.preprocessing import StandardScaler
+import plotly.express as px
+import plotly.graph_objects as go
+
+ALPHA = 0.05
+\end{code}
+
+Уровень значимости во всех примерах семинара — $\alpha = 0{,}05$
+
+\subsection{Нормальное распределение}
+
+Пусть $X \sim N(0, 4)$: среднее $\mu = 0$, дисперсия $\sigma^2 = 4$, стандартное отклонение $\sigma = 2$
+
+В \texttt{stats.norm(loc=mu, scale=sigma)} параметр \texttt{scale} — это \textbf{стандартное отклонение}, а не дисперсия. Частая ошибка — передать туда $4$ и получить распределение $N(0, 16)$. Метод \texttt{rvs} генерирует наблюдения; генератор случайных чисел фиксируем, чтобы результаты воспроизводились
+
+\begin{code}
+normal_dist = stats.norm(loc=0, scale=2)
+rng_normal = np.random.default_rng(42)
+normal_sample = normal_dist.rvs(size=10_000, random_state=rng_normal)
+normal_sample[:10]
+\end{code}
+
+\begin{output}
+array([ 0.60943416, -2.07996821,  1.50090239,  1.88112943, -3.90207038,
+       -2.60435901,  0.25568081, -0.63248518, -0.03360232, -1.70608786])
+\end{output}
+
+Сравним выборочные характеристики с параметрами распределения:
+
+\begin{code}
+pd.Series({
+    'Среднее': normal_sample.mean(),
+    'Дисперсия с делителем n': normal_sample.var(ddof=0),
+    'Исправленная дисперсия, делитель n−1': normal_sample.var(ddof=1),
+    'Стандартное отклонение с делителем n': normal_sample.std(ddof=0),
+})
+\end{code}
+
+\begin{output}
+Среднее                                -0.020500
+Дисперсия с делителем n                 4.050444
+Исправленная дисперсия, делитель n−1    4.050849
+Стандартное отклонение с делителем n    2.012572
+dtype: float64
+\end{output}
+
+Оценки близки к параметрам ($0$, $4$, $2$), но не обязаны с ними совпадать: это случайные величины, зависящие от выборки. В NumPy по умолчанию \texttt{ddof=0}, то есть делитель $n$ — это ровно курсовая $sVar(x) = \frac{1}{n}\sum_{i = 1}^n \left(x_i - \bar{x}\right)^2$. Для исправленной (несмещённой) выборочной дисперсии с делителем $n - 1$ нужно указать \texttt{ddof=1}. При $n = 10\,000$ разница между ними ничтожна, но на малых выборках она заметна
+
+Гистограмма выборки (\texttt{px.histogram} с нормировкой на плотность, 60 столбцов) имеет знакомую колоколообразную форму с центром в нуле; почти все значения лежат в пределах $\pm 3\sigma = \pm 6$
+
+\paragraph{Плотность, функция распределения и квантили.} У каждого распределения в \texttt{scipy.stats} есть одинаковый набор методов:
+\begin{itemize}
+    \item \texttt{pdf(x)} — плотность $f(x)$. Вероятность попасть в интервал — площадь под кривой плотности; для непрерывного распределения $P(X = x) = 0$
+    \item \texttt{cdf(x)} — функция распределения $F(x) = P(X \leq x)$
+    \item \texttt{sf(x)} — функция выживания $P(X > x) = 1 - F(x)$; удобна для правого хвоста (и численно точнее, чем \texttt{1 - cdf(x)} далеко в хвосте)
+    \item \texttt{ppf(q)} — квантиль: значение $x_q$, для которого $F(x_q) = q$ (обратная функция к $F$ для непрерывного распределения)
+\end{itemize}
+
+\begin{code}
+normal_grid = np.linspace(-8, 8, 400)
+px.line(x=normal_grid, y=normal_dist.pdf(normal_grid)).show()   # плотность
+px.line(x=normal_grid, y=normal_dist.cdf(normal_grid)).show()   # функция распределения
+\end{code}
+
+Первый график — симметричный «колокол» с максимумом в нуле, второй — S-образная кривая, растущая от $0$ до $1$ и проходящая через $0{,}5$ в точке $x = 0$
+
+\begin{code}
+pd.Series({
+    'P(X <= 0)': normal_dist.cdf(0),
+    'P(−1 < X < 1)': normal_dist.cdf(1) - normal_dist.cdf(-1),
+    'Медиана': normal_dist.ppf(0.5),
+})
+\end{code}
+
+\begin{output}
+P(X <= 0)        0.500000
+P(−1 < X < 1)    0.382925
+Медиана          0.000000
+dtype: float64
+\end{output}
+
+Вероятность интервала считается как разность значений функции распределения: $P(-1 < X < 1) = F(1) - F(-1)$. Поскольку $\sigma = 2$, интервал $(-1, 1)$ — это $\pm 0{,}5\sigma$, и в него попадает лишь около $38\%$ наблюдений
+
+\paragraph{Задание 1. Вероятность и центральный интервал.} Для $X \sim N(0, 4)$ найдите $P(X > 2)$ и границы центрального интервала, в который попадает $95\%$ наблюдений. Является ли этот интервал доверительным интервалом для среднего?
+
+\textbf{Решение.} Правый хвост считаем через \texttt{sf}, границы центрального интервала — квантили уровней $0{,}025$ и $0{,}975$ (по $2{,}5\%$ вероятности в каждом хвосте)
+
+\begin{code}
+normal_tail = normal_dist.sf(2)
+normal_interval = normal_dist.ppf([0.025, 0.975])
+print(f'P(X > 2) = {normal_tail:.6f}')
+print('Центральный интервал:', normal_interval)
+\end{code}
+
+\begin{output}
+P(X > 2) = 0.158655
+Центральный интервал: [-3.91992797  3.91992797]
+\end{output}
+
+Проверка руками: $P(X > 2) = P\left(\frac{X - 0}{2} > 1\right) = 1 - \Phi(1) \approx 0{,}1587$, а границы интервала равны $0 \pm 1{,}96 \cdot 2 \approx \pm 3{,}92$
+
+Ответ: $P(X > 2) \approx 0{,}158655$, центральный интервал $[-3{,}91993;\ 3{,}91993]$. Это \textbf{не} доверительный интервал для среднего. Он описывает разброс \emph{отдельных наблюдений} при \emph{известных} параметрах распределения. Доверительный интервал для неизвестного среднего строится по выборке и описывает неопределённость \emph{оценки} среднего; его ширина убывает с ростом $n$ (пропорционально $\sigma / \sqrt{n}$), а ширина центрального интервала от $n$ не зависит
+
+\subsection{Распределения статистик: $\chi^2$, $t$ и $F$}
+
+Тестовые статистики в МНК при нормальных ошибках имеют одно из трёх распределений, построенных из независимых стандартных нормальных величин. Степени свободы в SciPy нужно задавать явно:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llp{7.5cm}}
+\toprule
+Распределение & Объект SciPy & Как возникает \\
+\midrule
+$\chi^2_5$ & \texttt{stats.chi2(df=5)} & сумма квадратов пяти независимых $N(0, 1)$ \\
+$t_{10}$ & \texttt{stats.t(df=10)} & $Z / \sqrt{V / 10}$, где $Z \sim N(0, 1)$, $V \sim \chi^2_{10}$, $Z$ и $V$ независимы \\
+$F_{3, 20}$ & \texttt{stats.f(dfn=3, dfd=20)} & $\dfrac{U / 3}{V / 20}$ для независимых $U \sim \chi^2_3$, $V \sim \chi^2_{20}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+У этих объектов те же методы \texttt{pdf}, \texttt{cdf}, \texttt{sf}, \texttt{ppf}, \texttt{rvs}. Квантили (\texttt{ppf}) дальше используются как критические значения при проверке гипотез
+
+\begin{code}
+chi2_dist = stats.chi2(df=5)
+t_dist = stats.t(df=10)
+f_dist = stats.f(dfn=3, dfd=20)
+
+pd.DataFrame({
+    'Среднее': [chi2_dist.mean(), t_dist.mean(), f_dist.mean()],
+    'Квантиль 0.95': [chi2_dist.ppf(0.95), t_dist.ppf(0.95), f_dist.ppf(0.95)],
+}, index=['χ², df=5', 't, df=10', 'F, df=(3,20)'])
+\end{code}
+
+\begin{output}
+               Среднее  Квантиль 0.95
+χ², df=5      5.000000      11.070498
+t, df=10      0.000000       1.812461
+F, df=(3,20)  1.111111       3.098391
+\end{output}
+
+Среднее $\chi^2_m$ равно числу степеней свободы $m$ (сумма $m$ слагаемых, у каждого $E(Z^2) = 1$); $t$-распределение симметрично относительно нуля; среднее $F_{m_1, m_2}$ равно $\frac{m_2}{m_2 - 2}$ (здесь $\frac{20}{18} \approx 1{,}111$) и не зависит от $m_1$
+
+\subsection{Проверка гипотез в МНК: данные swiss}
+
+Датасет \texttt{swiss} — 47 франкоязычных регионов Швейцарии примерно за 1888 год (\href{https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/swiss.html}{описание данных в R}). Используем переменные:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ll}
+\toprule
+Переменная & Содержание \\
+\midrule
+\texttt{Fertility} & стандартизованный показатель рождаемости $I_g$, шкала 0--100 \\
+\texttt{Agriculture} & доля мужчин, занятых в сельском хозяйстве, \% \\
+\texttt{Examination} & доля призывников с высшей оценкой на армейском экзамене, \% \\
+\texttt{Catholic} & доля католиков, \% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\texttt{Fertility} — \textbf{не} число детей на 100 женщин. И это не $z$-стандартизация, которую мы сделаем ниже: «стандартизованный» здесь означает демографический индекс, нормированный на эталонную рождаемость
+
+\begin{code}
+data_path = Path('data/swiss.csv')
+if data_path.exists():
+    swiss = pd.read_csv(data_path, index_col=0)
+else:
+    swiss = sm.datasets.get_rdataset('swiss', 'datasets').data
+swiss.index.name = 'region'
+features = ['Agriculture', 'Examination', 'Catholic']
+swiss[['Fertility'] + features].head()
+\end{code}
+
+\begin{output}
+              Fertility  Agriculture  Examination  Catholic
+region
+Courtelary         80.2         17.0           15      9.96
+Delemont           83.1         45.1            6     84.84
+Franches-Mnt       92.5         39.7            5     93.40
+Moutier            85.8         36.5           12     33.77
+Neuveville         76.9         43.5           17      5.16
+\end{output}
+
+Оценим модель
+$$
+    Y_i = \beta_0 + \beta_A A_i + \beta_E E_i + \beta_C C_i + \varepsilon_i,
+$$
+где $Y$ — \texttt{Fertility}, $A$ — \texttt{Agriculture}, $E$ — \texttt{Examination}, $C$ — \texttt{Catholic}
+
+Например, $\beta_E$ показывает, на сколько в среднем изменится показатель рождаемости при увеличении доли \texttt{Examination} на \textbf{1 процентный пункт} при прочих равных (при фиксированных $A$ и $C$) в рамках этой модели. Причинную интерпретацию такие наблюдательные данные сами по себе не обеспечивают
+
+Для точных $t$- и $F$-тестов принимаем \textbf{классическую нормальную модель}:
+\begin{itemize}
+    \item $E(\varepsilon \mid X) = 0$
+    \item ошибки независимы, нормальны и имеют постоянную дисперсию: $\varepsilon \mid X \sim N\left(0, \sigma^2 I\right)$
+    \item матрица $X$ имеет полный столбцовый ранг $k$
+\end{itemize}
+Это предпосылки расчёта, а не автоматически проверенные свойства региональных данных
+
+\begin{code}
+X_swiss = sm.add_constant(swiss[features])
+y_swiss = swiss['Fertility']
+res_swiss = sm.OLS(y_swiss, X_swiss).fit()
+res_swiss.summary()
+\end{code}
+
+\begin{output}
+                            OLS Regression Results
+==============================================================================
+Dep. Variable:              Fertility   R-squared:                       0.446
+Model:                            OLS   Adj. R-squared:                  0.407
+Method:                 Least Squares   F-statistic:                     11.54
+Date:                Mon, 05 Oct 2026   Prob (F-statistic):           1.11e-05
+Time:                        14:42:58   Log-Likelihood:                -170.98
+No. Observations:                  47   AIC:                             350.0
+Df Residuals:                      43   BIC:                             357.4
+Df Model:                           3
+Covariance Type:            nonrobust
+===============================================================================
+                  coef    std err          t      P>|t|      [0.025      0.975]
+-------------------------------------------------------------------------------
+const          90.8680      8.637     10.521      0.000      73.450     108.286
+Agriculture    -0.0952      0.086     -1.108      0.274      -0.268       0.078
+Examination    -1.0703      0.273     -3.918      0.000      -1.621      -0.519
+Catholic        0.0424      0.041      1.022      0.312      -0.041       0.126
+==============================================================================
+Omnibus:                        6.665   Durbin-Watson:                   0.730
+Prob(Omnibus):                  0.036   Jarque-Bera (JB):                5.500
+Skew:                          -0.732   Prob(JB):                       0.0639
+Kurtosis:                       3.815   Cond. No.                         470.
+==============================================================================
+\end{output}
+
+На уровне $5\%$ значим только коэффициент при \texttt{Examination}: $\hat{\beta_E} \approx -1{,}07$, $p < 0{,}001$. Коэффициенты при \texttt{Agriculture} и \texttt{Catholic} по отдельности незначимы. Модель в целом значима: $F = 11{,}54$, $p \approx 1{,}1 \cdot 10^{-5}$. Здесь $n = 47$, $k = 4$, остаточных степеней свободы $n - k = 43$
+
+\paragraph{Равны ли два коэффициента?} Проверяем
+$$
+    H_0: \beta_C = \beta_A \qquad \text{против} \qquad H_1: \beta_C \ne \beta_A
+$$
+
+Речь о равенстве изменений показателя рождаемости при увеличении соответствующей доли на 1 процентный пункт. Это равенство \textbf{не следует} из того, что оба коэффициента по отдельности незначимы: из «$\beta_A$ может быть нулём» и «$\beta_C$ может быть нулём» не следует, что они равны между собой — нужно отдельно проверять гипотезу о разности
+
+\textbf{Приём перепараметризации.} Перепишем часть модели, прибавив и вычтя $\beta_C A_i$:
+$$
+    \beta_A A_i + \beta_C C_i = \beta_C \left(A_i + C_i\right) + \left(\beta_A - \beta_C\right) A_i
+$$
+
+Если регрессировать $Y$ на константу, $A + C$, $E$ и $A$, то коэффициент при $A$ в новой регрессии равен $\beta_A - \beta_C$, и обычный $t$-тест на равенство его нулю проверяет нужное равенство. Новая матрица регрессоров получается из старой невырожденным линейным преобразованием столбцов, поэтому она порождает то же самое линейное пространство: прогнозы, остатки, $RSS$ и $R^2$ не меняются, меняются только коэффициенты
+
+\begin{code}
+swiss_sum = swiss['Catholic'] + swiss['Agriculture']
+X_delta_A = sm.add_constant(pd.DataFrame({
+    'sum_CA': swiss_sum,
+    'Examination': swiss['Examination'],
+    'Agriculture': swiss['Agriculture'],
+}))
+res_delta_A = sm.OLS(y_swiss, X_delta_A).fit()
+res_delta_A.summary()
+\end{code}
+
+Шапка \texttt{summary()} ($R^2 = 0{,}446$, $F = 11{,}54$, $\log L = -170{,}98$) полностью совпадает с исходной моделью; отличается только таблица коэффициентов:
+
+\begin{output}
+                  coef    std err          t      P>|t|      [0.025      0.975]
+-------------------------------------------------------------------------------
+const          90.8680      8.637     10.521      0.000      73.450     108.286
+sum_CA          0.0424      0.041      1.022      0.312      -0.041       0.126
+Examination    -1.0703      0.273     -3.918      0.000      -1.621      -0.519
+Agriculture    -0.1376      0.096     -1.435      0.158      -0.331       0.056
+\end{output}
+
+Коэффициент при \texttt{sum\_CA} равен прежнему $\hat{\beta_C}$, а при \texttt{Agriculture} — разности $\hat{\beta_A} - \hat{\beta_C} = -0{,}0952 - 0{,}0424 = -0{,}1376$
+
+Можно переписать и наоборот:
+$$
+    \beta_A A_i + \beta_C C_i = \beta_A \left(A_i + C_i\right) + \left(\beta_C - \beta_A\right) C_i
+$$
+Тогда коэффициент при $C$ равен $\beta_C - \beta_A$ — той же разности с противоположным знаком. $t$-статистика меняет знак, а двустороннее p-value остаётся тем же. В statsmodels то же линейное ограничение можно проверить прямо в исходной модели методом \texttt{t\_test}:
+
+\begin{code}
+X_delta_C = sm.add_constant(pd.DataFrame({
+    'sum_CA': swiss_sum,
+    'Examination': swiss['Examination'],
+    'Catholic': swiss['Catholic'],
+}))
+res_delta_C = sm.OLS(y_swiss, X_delta_C).fit()
+
+# Проверим то же ограничение прямо в исходной модели
+equality_test = res_swiss.t_test('Catholic = Agriculture')
+pd.DataFrame({
+    'Оценка разности': [res_delta_A.params['Agriculture'],
+                        res_delta_C.params['Catholic'],
+                        float(equality_test.effect.item())],
+    't': [res_delta_A.tvalues['Agriculture'],
+          res_delta_C.tvalues['Catholic'], float(equality_test.tvalue.item())],
+    'p-value': [res_delta_A.pvalues['Agriculture'],
+                res_delta_C.pvalues['Catholic'], float(equality_test.pvalue)],
+}, index=['β_A − β_C: первая замена', 'β_C − β_A: вторая замена', 'Прямой тест β_C − β_A'])
+\end{code}
+
+\begin{output}
+                          Оценка разности         t   p-value
+β_A − β_C: первая замена         -0.13756 -1.435135  0.158483
+β_C − β_A: вторая замена          0.13756  1.435135  0.158483
+Прямой тест β_C − β_A             0.13756  1.435135  0.158483
+\end{output}
+
+Все три способа дают $|t| \approx 1{,}435$ и $p \approx 0{,}158 > 0{,}05$. На уровне $5\%$ \textbf{не отвергаем} равенство коэффициентов. Это не доказывает, что коэффициенты равны: данных может быть недостаточно, чтобы обнаружить различие (тест может иметь низкую мощность)
+
+\paragraph{Задание 2. Стандартная ошибка разности.} В исходной модели вручную вычислите стандартную ошибку разности $\hat{\beta_C} - \hat{\beta_A}$, $t$-статистику и двустороннее p-value. Сравните с \texttt{equality\_test}
+
+\textbf{Решение.} Дисперсия разности двух случайных величин:
+$$
+    \widehat{Var}\left(\hat{\beta_C} - \hat{\beta_A}\right) = \widehat{Var}\left(\hat{\beta_C}\right) + \widehat{Var}\left(\hat{\beta_A}\right) - 2\widehat{Cov}\left(\hat{\beta_C}, \hat{\beta_A}\right),
+    \qquad
+    SE\left(\hat{\beta_C} - \hat{\beta_A}\right) = \sqrt{\widehat{Var}\left(\hat{\beta_C} - \hat{\beta_A}\right)}
+$$
+Все три слагаемых — элементы оценки ковариационной матрицы коэффициентов $\widehat{Var}\left(\hat{\beta}\right) = \hat{\sigma}^2 \left(X'X\right)^{-1}$, где $\hat{\sigma}^2 = \frac{RSS}{n - k}$; в statsmodels её возвращает \texttt{cov\_params()}. При $H_0$
+$$
+    T = \frac{\hat{\beta_C} - \hat{\beta_A}}{SE\left(\hat{\beta_C} - \hat{\beta_A}\right)} \sim t_{n - k},
+    \qquad
+    p\text{-value} = 2 P\left(T \geq |t_{\text{набл}}|\right)
+$$
+
+\begin{code}
+cov_beta = res_swiss.cov_params()
+se_difference = np.sqrt(
+    cov_beta.loc['Catholic', 'Catholic']
+    + cov_beta.loc['Agriculture', 'Agriculture']
+    - 2 * cov_beta.loc['Catholic', 'Agriculture']
+)
+estimated_difference = res_swiss.params['Catholic'] - res_swiss.params['Agriculture']
+t_difference = estimated_difference / se_difference
+p_difference = 2 * stats.t.sf(abs(t_difference), df=res_swiss.df_resid)
+pd.Series({'Разность': estimated_difference, 'SE разности': se_difference,
+           't': t_difference, 'p-value': p_difference})
+\end{code}
+
+\begin{output}
+Разность       0.137560
+SE разности    0.095852
+t              1.435135
+p-value        0.158483
+dtype: float64
+\end{output}
+
+Результат совпадает с \texttt{equality\_test}: разность $\approx 0{,}13756$, $SE \approx 0{,}09585$, $t \approx 1{,}435$, $p \approx 0{,}158$. Ковариацию отбрасывать нельзя: оценки коэффициентов в одной регрессии обычно зависимы (они вычисляются по одним и тем же данным, а регрессоры коррелированы). В этом примере ковариация $\widehat{Cov}\left(\hat{\beta_C}, \hat{\beta_A}\right)$ мала, и формула без неё дала бы почти то же значение, но при сильно коррелированных регрессорах разница может быть большой — в любую сторону, в зависимости от знака ковариации
+
+\subsection{Коэффициент равен заданному числу}
+
+Теперь проверим
+$$
+    H_0: \beta_C = 0{,}2 \qquad \text{против} \qquad H_1: \beta_C \ne 0{,}2
+$$
+Тестовая статистика
+$$
+    T = \frac{\hat{\beta_C} - 0{,}2}{SE\left(\hat{\beta_C}\right)} \sim t_{n - k} \quad \text{при } H_0
+$$
+Здесь $n = 47$, $k = 4$ вместе с константой, поэтому число степеней свободы $n - k = 43$
+
+\begin{code}
+nonzero_test = res_swiss.t_test('Catholic = 0.2')
+print(nonzero_test)
+print(f'p-value без округления до 0.000: {float(nonzero_test.pvalue):.6g}')
+
+t_observed = float(nonzero_test.tvalue.item())
+df_t = int(res_swiss.df_resid)
+t_critical = stats.t.ppf(1 - ALPHA / 2, df=df_t)
+print(f'Критические границы: −{t_critical:.3f} и {t_critical:.3f}')
+\end{code}
+
+\begin{output}
+                             Test for Constraints
+==============================================================================
+                 coef    std err          t      P>|t|      [0.025      0.975]
+------------------------------------------------------------------------------
+c0             0.0424      0.041     -3.800      0.000      -0.041       0.126
+==============================================================================
+p-value без округления до 0.000: 0.000450867
+Критические границы: −2.017 и 2.017
+\end{output}
+
+Обратите внимание: в столбце \texttt{coef} результата \texttt{t\_test} по-прежнему стоит сама оценка $\hat{\beta_C} = 0{,}0424$, а не разность $\hat{\beta_C} - 0{,}2$; проверяемое значение вычитается только при расчёте $t$-статистики: $t = \frac{0{,}0424 - 0{,}2}{0{,}0415} \approx -3{,}80$. Доверительный интервал в выводе — это обычный $95\%$-й интервал для $\beta_C$
+
+\textbf{Правило решения.} При $H_0$ в каждом критическом хвосте лежит вероятность $\alpha / 2 = 0{,}025$. Если $|t_{\text{набл}}| > t_{0{,}975;\,43} \approx 2{,}017$, отвергаем $H_0$; иначе не отвергаем. Здесь $|-3{,}800| > 2{,}017$, поэтому гипотезу $\beta_C = 0{,}2$ \textbf{отвергаем}
+
+\begin{definition}
+\textbf{p-value} — вероятность при условии истинности $H_0$ получить значение статистики не менее экстремальное, чем наблюдаемое. Для двустороннего $t$-теста
+$$
+    p\text{-value} = 2 P\left(T \geq |t_{\text{набл}}|\right), \quad T \sim t_{n - k}
+$$
+$H_0$ отвергается, если $p\text{-value} < \alpha$
+\end{definition}
+
+p-value — \textbf{не} вероятность истинности $H_0$ и \textbf{не} заранее выбранная вероятность ошибки первого рода $\alpha$. Уровень $\alpha$ фиксируется до проверки, а p-value — функция выборки
+
+На графике (код опущен, \texttt{go.Figure} с плотностью \texttt{stats.t.pdf(t\_grid, df=df\_t)}) показана плотность $t_{43}$, закрашенные области отвержения $|T| > 2{,}017$ площадью по $2{,}5\%$ и отмеченное наблюдаемое значение $t_{\text{набл}} = -3{,}800$: оно лежит далеко в левой критической области
+
+\paragraph{Задание 3. Ноль и 0,2 — разные гипотезы.} Проверьте $\beta_C = 0$ и $\beta_C = 0{,}2$. Согласуются ли решения с $95\%$-м доверительным интервалом для $\beta_C$? Для второго ограничения сравните $F$-статистику и квадрат $t$-статистики
+
+\textbf{Решение.} Используем \texttt{conf\_int()}, \texttt{t\_test()} и \texttt{f\_test()}:
+
+\begin{code}
+catholic_ci = res_swiss.conf_int(alpha=ALPHA).loc['Catholic']
+catholic_zero = res_swiss.t_test('Catholic = 0')
+catholic_point2 = res_swiss.t_test('Catholic = 0.2')
+f_point2 = res_swiss.f_test('Catholic = 0.2')
+print('95%-й ДИ:', catholic_ci.to_numpy())
+print('p для нуля:', float(catholic_zero.pvalue))
+print('p для 0,2:', float(catholic_point2.pvalue))
+print('F = t²:', np.isclose(float(f_point2.fvalue),
+                           float(catholic_point2.tvalue.item()) ** 2))
+\end{code}
+
+\begin{output}
+95%-й ДИ: [-0.04124219  0.12604494]
+p для нуля: 0.3123466645352658
+p для 0,2: 0.00045086687672984434
+F = t²: True
+\end{output}
+
+$95\%$-й доверительный интервал
+$$
+    \left[\hat{\beta_C} - t_{0{,}975;\,43}\, SE\left(\hat{\beta_C}\right);\ \hat{\beta_C} + t_{0{,}975;\,43}\, SE\left(\hat{\beta_C}\right)\right] \approx [-0{,}0412;\ 0{,}1260]
+$$
+содержит $0$ и не содержит $0{,}2$. Поэтому гипотезу $\beta_C = 0$ не отвергаем ($p \approx 0{,}312$), а $\beta_C = 0{,}2$ отвергаем ($p \approx 0{,}00045$) на уровне $5\%$. Противоречия нет: проверяются разные значения параметра. Двусторонний $t$-тест уровня $\alpha$ отвергает $H_0: \beta_C = b$ ровно тогда, когда $b$ не попадает в $(1 - \alpha)$-доверительный интервал
+
+Для одного линейного ограничения $F = t^2$: если $T \sim t_{n-k}$, то $T^2 \sim F_{1, n-k}$ (числитель $Z^2 \sim \chi^2_1$). Поэтому p-value $F$-теста совпадает с p-value двустороннего $t$-теста
+
+\subsection{Стандартизация переменных}
+
+Стандартизуем только переменные выбранной модели, включая $Y$:
+$$
+    X_j^* = \frac{X_j - \bar{X_j}}{s_{X_j, 0}}, \qquad Y^* = \frac{Y - \bar{Y}}{s_{Y, 0}}
+$$
+
+\texttt{StandardScaler} использует стандартное отклонение \textbf{с делителем $n$} (\texttt{ddof=0}); индекс $0$ в формулах напоминает об этом: $s_{X_j, 0} = \sqrt{sVar(X_j)}$. При той же выборке и наличии константы в модели
+$$
+    \boxed{\hat{\beta_j^*} = \hat{\beta_j} \, \frac{s_{X_j, 0}}{s_{Y, 0}}}
+$$
+
+Откуда эта формула: подставим $X_j = \bar{X_j} + s_{X_j, 0} X_j^*$ и $Y = \bar{Y} + s_{Y, 0} Y^*$ в оценённое уравнение $\hat{Y} = \hat{\beta_0} + \sum_j \hat{\beta_j} X_j$. После деления на $s_{Y, 0}$ коэффициент при $X_j^*$ равен $\hat{\beta_j} s_{X_j, 0} / s_{Y, 0}$, а все сдвиги на средние уходят в константу. Поскольку МНК-подгонка не зависит от невырожденного линейного преобразования регрессоров (при наличии константы), это и есть МНК-оценки в стандартизованной модели
+
+\textbf{Интерпретация.} $\hat{\beta_j^*}$ показывает, на сколько стандартных отклонений $Y$ в среднем меняется отклик при увеличении $X_j$ на одно стандартное отклонение при прочих равных. Это позволяет сравнить масштабы условных связей переменных, измеренных в разных единицах, но \textbf{не} измеряет причинную важность фактора или его отдельный «вклад» в $R^2$
+
+\begin{code}
+model_columns = ['Fertility'] + features
+scaler = StandardScaler()
+swiss_scaled = pd.DataFrame(
+    scaler.fit_transform(swiss[model_columns]),
+    columns=model_columns, index=swiss.index,
+)
+swiss_scaled.head()
+\end{code}
+
+\begin{output}
+              Fertility  Agriculture  Examination  Catholic
+region
+Courtelary     0.813835    -1.498091    -0.188705 -0.755810
+Delemont       1.048499    -0.247441    -1.329020  1.059075
+Franches-Mnt   1.809134    -0.487779    -1.455721  1.266546
+Moutier        1.266979    -0.630202    -0.568810 -0.178721
+Neuveville     0.546803    -0.318652     0.064699 -0.872149
+\end{output}
+
+\begin{code}
+X_scaled = sm.add_constant(swiss_scaled[features])
+res_scaled = sm.OLS(swiss_scaled['Fertility'], X_scaled).fit()
+pd.DataFrame({
+    'Коэффициент в исходных единицах': res_swiss.params[features],
+    'Стандартизованный коэффициент': res_scaled.params[features],
+    'p-value до': res_swiss.pvalues[features],
+    'p-value после': res_scaled.pvalues[features],
+})
+\end{code}
+
+\begin{output}
+             Коэффициент в исходных единицах  Стандартизованный коэффициент  \
+Agriculture                        -0.095159                      -0.173008
+Examination                        -1.070347                      -0.683582
+Catholic                            0.042401                       0.141561
+
+             p-value до  p-value после
+Agriculture    0.273930       0.273930
+Examination    0.000315       0.000315
+Catholic       0.312347       0.312347
+\end{output}
+
+В исходных единицах коэффициент при \texttt{Examination} выглядит в 25 раз больше, чем при \texttt{Catholic}, но доля католиков меняется по регионам гораздо сильнее. В стандартизованных единицах разница меньше: $-0{,}684$ против $0{,}142$, хотя \texttt{Examination} по-прежнему имеет самую сильную условную связь с рождаемостью
+
+\textbf{Что сохраняется, а что меняется:}
+\begin{itemize}
+    \item $t$-статистики и p-value для проверки нулевых \textbf{наклонов} не меняются: $\hat{\beta_j}$ и $SE\left(\hat{\beta_j}\right)$ умножаются на один и тот же множитель $s_{X_j, 0} / s_{Y, 0}$
+    \item $R^2$ сохраняется, прогнозы совпадают после возврата в исходные единицы
+    \item константа после центрирования равна нулю (с точностью до машинной погрешности), её смысл изменился
+    \item равенство двух стандартизованных коэффициентов — уже \textbf{другое} ограничение: у каждого признака свой масштаб, поэтому $\beta_C^* = \beta_A^*$ не равносильно $\beta_C = \beta_A$
+\end{itemize}
+
+Если появятся новые данные, к ним применяют \texttt{scaler.transform} с уже оценёнными средними и масштабами, а не обучают scaler заново. При разделении на обучающую и проверочную выборки \texttt{fit} выполняется только на обучающей части, иначе информация из проверочной выборки «утечёт» в модель
+
+\paragraph{Задание 4. Что меняется после стандартизации.} Проверьте формулу преобразования коэффициентов и сохранение $R^2$. Верните прогнозы стандартизованной модели в исходные единицы и сравните их с исходной моделью. Как в стандартизованной модели записать исходную гипотезу $\beta_C = \beta_A$?
+
+\textbf{Решение.} Масштабы и средние хранятся в \texttt{scaler.scale\_} и \texttt{scaler.mean\_} (порядок столбцов — \texttt{Fertility}, затем три фактора). Прогноз возвращаем в исходные единицы обратным преобразованием $\hat{Y} = \bar{Y} + s_{Y, 0} \hat{Y^*}$
+
+Исходная гипотеза в новых коэффициентах: из $\beta_j = \beta_j^* \, s_{Y, 0} / s_{X_j, 0}$ получаем
+$$
+    \beta_C = \beta_A
+    \iff
+    \frac{\beta_C^* s_{Y, 0}}{s_{C, 0}} = \frac{\beta_A^* s_{Y, 0}}{s_{A, 0}}
+    \iff
+    \frac{\beta_C^*}{s_{C, 0}} - \frac{\beta_A^*}{s_{A, 0}} = 0
+$$
+(общий множитель $s_{Y, 0}$ сокращается). Это линейное ограничение $R\beta^* = 0$ с вектором $R = \left(0,\ -\frac{1}{s_{A, 0}},\ 0,\ \frac{1}{s_{C, 0}}\right)$ в порядке коэффициентов \texttt{const}, \texttt{Agriculture}, \texttt{Examination}, \texttt{Catholic}; его можно передать в \texttt{t\_test} матрицей
+
+\begin{code}
+scales = pd.Series(scaler.scale_, index=model_columns)
+expected_scaled_beta = res_swiss.params[features] * scales[features] / scales['Fertility']
+restored_prediction = res_scaled.fittedvalues * scales['Fertility'] + scaler.mean_[0]
+
+# β*_C / s_C = β*_A / s_A; общий множитель s_Y сокращается
+restriction_scaled = np.array([[0,
+    -1 / scales['Agriculture'], 0, 1 / scales['Catholic']]])
+equality_scaled = res_scaled.t_test(restriction_scaled)
+pd.Series({
+    'Формула коэффициентов': np.allclose(res_scaled.params[features], expected_scaled_beta),
+    'R² сохраняется': np.isclose(res_scaled.rsquared, res_swiss.rsquared),
+    'Прогнозы совпадают': np.allclose(restored_prediction, res_swiss.fittedvalues),
+    'p исходной гипотезы сохраняется': np.isclose(float(equality_scaled.pvalue),
+                                                  float(equality_test.pvalue)),
+})
+\end{code}
+
+\begin{output}
+Формула коэффициентов              True
+R² сохраняется                     True
+Прогнозы совпадают                 True
+p исходной гипотезы сохраняется    True
+dtype: bool
+\end{output}
+
+Все проверки дают \texttt{True}. Стандартизованные коэффициенты примерно $-0{,}173$; $-0{,}684$; $0{,}142$, $R^2 \approx 0{,}446$ как и в исходной модели. Исходное равенство нужно записывать как $\beta_C^* / s_{C, 0} = \beta_A^* / s_{A, 0}$, а не как равенство двух стандартизованных коэффициентов; тогда p-value совпадает с исходным ($\approx 0{,}158$)
+
+\subsection{Данные из шума: будут ли значимые коэффициенты?}
+
+Создадим 100 наблюдений: один отклик и 40 факторов, все независимо из $N(0, 1)$. Истинные коэффициенты при всех факторах равны нулю — никакой связи в данных нет
+
+Каждый отдельный корректный тест при истинной $H_0$ отвергает её с вероятностью $\alpha = 0{,}05$ (ошибка первого рода). Поэтому среди 40 тестов \textbf{ожидаемое} число ложных отклонений равно $40 \cdot 0{,}05 = 2$ (по линейности матожидания, независимо от зависимости тестов). В конкретной выборке их может быть и ноль, и больше двух. Константу в эти 40 тестов не включаем
+
+\begin{code}
+rng_noise = np.random.default_rng(42)
+n_noise, m_noise = 100, 40
+noise = pd.DataFrame(
+    rng_noise.normal(size=(n_noise, m_noise + 1)),
+    columns=['y'] + [f'x{j}' for j in range(1, m_noise + 1)],
+)
+X_noise = sm.add_constant(noise.drop(columns='y'))
+res_noise = sm.OLS(noise['y'], X_noise).fit()
+noise.iloc[:5, :6]
+\end{code}
+
+\begin{output}
+          y        x1        x2        x3        x4        x5
+0  0.304717 -1.039984  0.750451  0.940565 -1.951035 -1.302180
+1  0.543154 -0.665510  0.232161  0.116686  0.218689  0.871429
+2 -0.363054 -0.381738 -1.195840  0.486972 -0.469402  0.012494
+3  1.359188  0.835111  0.356871  1.463303 -1.188763 -0.639752
+4  0.838489 -0.902927  0.931573  0.384951 -0.156638 -0.040763
+\end{output}
+
+\begin{code}
+noise_pvalues = res_noise.pvalues.drop('const')
+noise_tests = pd.DataFrame({
+    'Коэффициент': res_noise.params.drop('const'),
+    'p-value': noise_pvalues,
+    'Отвергаем H₀ при 5%': noise_pvalues < ALPHA,
+})
+print('Число ложных отклонений:', int((noise_pvalues < ALPHA).sum()))
+print(f'R² на этих же данных: {res_noise.rsquared:.3f}')
+print(f'p общего F-теста: {res_noise.f_pvalue:.4f}')
+noise_tests.sort_values('p-value').head(10)
+\end{code}
+
+\begin{output}
+Число ложных отклонений: 3
+R² на этих же данных: 0.480
+p общего F-теста: 0.1379
+
+     Коэффициент   p-value  Отвергаем H₀ при 5%
+x30    -0.473026  0.000875                 True
+x5      0.378193  0.005302                 True
+x3      0.278119  0.041372                 True
+x37    -0.250536  0.053306                False
+x14     0.218908  0.116451                False
+x1      0.159309  0.135523                False
+x12     0.152384  0.212963                False
+x6     -0.153456  0.218997                False
+x24    -0.168769  0.222907                False
+x38     0.140742  0.267119                False
+\end{output}
+
+На графике p-value всех 40 факторов (\texttt{px.scatter} с горизонтальной линией на уровне $0{,}05$) три точки лежат ниже порога, остальные разбросаны по всему отрезку $[0, 1]$ — так и должно быть: при истинной $H_0$ p-value распределено равномерно на $[0, 1]$
+
+Значимый коэффициент в таком примере — ошибка первого рода, поскольку способ генерации данных нам известен. Для реальных данных по одному p-value нельзя определить, ошибочно ли отклонена гипотеза. Например, $x_{30}$ имеет $p < 0{,}001$ и выглядит «очень значимым», хотя никакой связи нет
+
+Проверка 40 отдельных гипотез и общий $F$-тест $H_0: \beta_1 = \ldots = \beta_{40} = 0$ решают разные задачи, и их решения не обязаны совпадать: здесь три коэффициента по отдельности значимы, а общий $F$-тест гипотезу не отвергает ($p \approx 0{,}138$). Даже заметный $R^2 = 0{,}48$ на тех же данных не доказывает наличия прогнозной связи: при 40 регрессорах и 100 наблюдениях $R^2$ велик и на чистом шуме (при отсутствии связи $E(R^2) = \frac{k - 1}{n - 1}$; здесь $k = 41$ вместе с константой, поэтому $E(R^2) = \frac{40}{99} \approx 0{,}40$)
+
+\paragraph{Повторим эксперимент.} Оставим матрицу факторов той же и 500 раз сгенерируем новый независимый отклик. В каждом повторении все 40 нулевых гипотез истинны. Посчитаем число ложных отклонений и долю повторений хотя бы с одним ложным отклонением
+
+Тесты коэффициентов одной регрессии зависимы (все $t$-статистики используют одну и ту же оценку $\hat{\sigma}^2$, а регрессоры в выборке коррелированы). Поэтому формула $1 - (1 - \alpha)^{40}$ для независимых тестов здесь не даёт точную вероятность хотя бы одной ошибки; оценим её симуляцией
+
+\begin{code}
+rng_repetitions = np.random.default_rng(2025)
+repetitions = 500
+false_counts = np.empty(repetitions, dtype=int)
+for r in range(repetitions):
+    new_y = rng_repetitions.normal(size=n_noise)
+    new_fit = sm.OLS(new_y, X_noise).fit()
+    false_counts[r] = (new_fit.pvalues.drop('const') < ALPHA).sum()
+
+pd.Series({
+    'Среднее число ложных отклонений': false_counts.mean(),
+    'Теоретическое ожидание': m_noise * ALPHA,
+    'Доля повторений хотя бы с одним': (false_counts > 0).mean(),
+})
+\end{code}
+
+\begin{output}
+Среднее число ложных отклонений    1.848
+Теоретическое ожидание             2.000
+Доля повторений хотя бы с одним    0.754
+dtype: float64
+\end{output}
+
+Среднее число ложных отклонений $1{,}848$ близко к теоретическим $2$. Доля экспериментов хотя бы с одним ложным отклонением — около $75\%$: если проверить 40 бесполезных факторов, то «найти» значимый почти гарантировано. Для сравнения, формула для независимых тестов дала бы $1 - 0{,}95^{40} \approx 0{,}871$ (это арифметика, а не результат симуляции); для зависимых тестов этой регрессии симуляция даёт меньшую величину
+
+Гистограмма \texttt{false\_counts} (доля повторений с 0, 1, 2, \ldots{} ложными отклонениями, вертикальная линия на теоретическом значении 2) показывает, что число ложных отклонений сильно варьирует от эксперимента к эксперименту: встречаются и повторения без ошибок, и повторения с несколькими ложными отклонениями сразу
+
+\paragraph{Задание 5. Множественная проверка гипотез.} Сколько из 40 гипотез отклоняется в первой выборке при $\alpha = 0{,}05$? А при пороге Бонферрони $\alpha / 40$? Чем вероятность хотя бы одной ошибки в семействе отличается от вероятности ошибки отдельного теста?
+
+\textbf{Решение.} Сравниваем \texttt{noise\_pvalues} с \texttt{ALPHA} и \texttt{ALPHA / m\_noise}:
+
+\begin{code}
+bonferroni_threshold = ALPHA / m_noise
+false_unadjusted = int((noise_pvalues < ALPHA).sum())
+false_bonferroni = int((noise_pvalues < bonferroni_threshold).sum())
+pd.Series({'Обычный порог': ALPHA,
+           'Порог Бонферрони': bonferroni_threshold,
+           'Отклонений без поправки': false_unadjusted,
+           'Отклонений с поправкой': false_bonferroni})
+\end{code}
+
+\begin{output}
+Обычный порог              0.05000
+Порог Бонферрони           0.00125
+Отклонений без поправки    3.00000
+Отклонений с поправкой     1.00000
+dtype: float64
+\end{output}
+
+При обычном пороге получаем \textbf{3 отклонения}; порог Бонферрони равен $0{,}05 / 40 = 0{,}00125$, и с ним остаётся \textbf{1 отклонение} ($x_{30}$, $p \approx 0{,}000875$) — тоже ложное
+
+\textbf{Вероятность ошибки отдельного теста и семейства.} Для отдельного теста вероятность ложного отклонения равна $\alpha$. Вероятность \emph{хотя бы одного} ложного отклонения в семействе из $m$ тестов (FWER, family-wise error rate) гораздо больше — в симуляции около $0{,}75$ при $m = 40$. Поправка Бонферрони проверяет каждую гипотезу на уровне $\alpha / m$. Пусть $A_j$ — событие «ложно отклонили $j$-ю гипотезу»; по неравенству для вероятности объединения
+$$
+    P\left(\bigcup_{j = 1}^m A_j\right) \leq \sum_{j = 1}^m P\left(A_j\right) = m \cdot \frac{\alpha}{m} = \alpha
+$$
+Это неравенство верно при любой зависимости между тестами, поэтому поправка ограничивает вероятность хотя бы одного ложного отклонения в заранее заданном семействе уровнем $5\%$ при корректных p-value. Она не гарантирует отсутствие ошибок в каждой выборке (здесь одна ошибка осталась). Цена поправки — меньшая мощность: настоящие эффекты тоже труднее обнаружить. Гипотезы и семейство проверок стоит определять до просмотра p-value
+
+\subsection{Итоги семинара}
+
+\begin{itemize}
+    \item В \texttt{stats.norm} параметр \texttt{scale} — стандартное отклонение; \texttt{cdf}, \texttt{sf}, \texttt{ppf} дают вероятности и квантили, нужные для критических значений $t$, $\chi^2$, $F$
+    \item Центральный интервал для наблюдений и доверительный интервал для параметра — разные объекты
+    \item Равенство двух коэффициентов проверяется через их разность: перепараметризацией модели, методом \texttt{t\_test} или вручную через $SE$ разности, где обязательно учитывается ковариация оценок
+    \item Гипотеза $\beta = b$ проверяется статистикой $\frac{\hat{\beta} - b}{SE\left(\hat{\beta}\right)} \sim t_{n-k}$; решение согласовано с доверительным интервалом; для одного ограничения $F = t^2$
+    \item «Не отвергаем» не означает «доказали равенство»; p-value — не вероятность истинности $H_0$
+    \item Стандартизация меняет масштаб коэффициентов (умножение на $s_{X_j, 0} / s_{Y, 0}$), но не меняет $t$-статистики наклонов, $R^2$ и прогнозы; ограничения на коэффициенты при этом надо переписывать
+    \item При проверке многих гипотез ложные «значимые» результаты почти неизбежны; поправка Бонферрони контролирует вероятность хотя бы одной ошибки ценой мощности
+\end{itemize}
+
+\medskip\noindent\textbf{Литература:} \cite{sm-ttest,scipy-norm,sk-scaler,r-swiss}.
+

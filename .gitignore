@@ -3,3 +3,6 @@ Homeworks
 .DS_Store
 .vscode
 .claude
+.venv
+uv.lock
+**/_minted

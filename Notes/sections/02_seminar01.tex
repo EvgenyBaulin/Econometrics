@@ -1,0 +1,1091 @@
+\section{Семинар 1. 14 сентября 2026}
+
+На семинаре выводим формулы, которые на лекции были даны в готовом виде, и считаем всё то же самое руками и на Python
+
+\subsection{Что нужно помнить из теории вероятностей и статистики}
+
+Все формулы МНК записываются через выборочные моменты. Для выборок $x_1, \dots, x_n$ и $y_1, \dots, y_n$:
+
+\begin{itemize}
+    \item Выборочное среднее: $\bar{x} = \frac{1}{n}\sum_{i = 1}^n x_i$
+    \item Выборочная дисперсия: $sVar(x) = \frac{1}{n}\sum_{i = 1}^n \left(x_i - \bar{x}\right)^2$
+    \item Выборочная ковариация: $sCov(x, y) = \frac{1}{n}\sum_{i = 1}^n \left(x_i - \bar{x}\right)\left(y_i - \bar{y}\right)$
+    \item Выборочная корреляция: $sCorr(x, y) = \dfrac{sCov(x, y)}{\sqrt{sVar(x)}\sqrt{sVar(y)}}$
+\end{itemize}
+
+Замечание: в формуле для $\hat{\beta_2}$ множители $\frac{1}{n}$ в числителе и знаменателе сокращаются, поэтому не важно, делить суммы на $n$ или на $n - 1$ — оценка коэффициента от этого не изменится
+
+Тождества, которые постоянно используются в выкладках:
+
+\begin{itemize}
+    \item $\sum \left(x_i - \bar{x}\right) = 0$
+    \item $\sum \left(x_i - \bar{x}\right)\left(y_i - \bar{y}\right) = \sum \left(x_i - \bar{x}\right) y_i = \sum x_i y_i - n \bar{x}\bar{y}$
+    \item $\sum \left(x_i - \bar{x}\right)^2 = \sum x_i \left(x_i - \bar{x}\right) = \sum x_i^2 - n\bar{x}^2$
+\end{itemize}
+
+\subsection{Вывод МНК-оценки: регрессия на константу}
+
+Модель $y_i = \beta + \varepsilon_i$, прогноз $\hat{y_i} = \hat{\beta}$. Минимизируем
+$$
+    Q\left(\hat{\beta}\right) = \sum_{i = 1}^n \left(y_i - \hat{\beta}\right)^2
+$$
+
+Необходимое условие минимума:
+$$
+    \frac{dQ}{d\hat{\beta}} = -2\sum_{i = 1}^n \left(y_i - \hat{\beta}\right) = 0
+    \quad \Longrightarrow \quad
+    \sum_{i = 1}^n y_i = n\hat{\beta}
+    \quad \Longrightarrow \quad
+    \hat{\beta} = \bar{y}
+$$
+
+Это действительно минимум: $\dfrac{d^2 Q}{d\hat{\beta}^2} = 2n > 0$, то есть $Q$ строго выпукла
+
+\subsection{Вывод МНК-оценок: парная регрессия}
+
+Модель $y_i = \beta_1 + \beta_2 x_i + \varepsilon_i$, прогноз $\hat{y_i} = \hat{\beta_1} + \hat{\beta_2} x_i$. Минимизируем
+$$
+    Q\left(\hat{\beta_1}, \hat{\beta_2}\right) = \sum_{i = 1}^n \left(y_i - \hat{\beta_1} - \hat{\beta_2} x_i\right)^2
+$$
+
+Приравниваем к нулю частные производные и получаем систему нормальных уравнений:
+\begin{gather*}
+    \frac{\partial Q}{\partial \hat{\beta_1}} = -2\sum \left(y_i - \hat{\beta_1} - \hat{\beta_2} x_i\right) = 0 \\
+    \frac{\partial Q}{\partial \hat{\beta_2}} = -2\sum x_i \left(y_i - \hat{\beta_1} - \hat{\beta_2} x_i\right) = 0
+\end{gather*}
+
+Из первого уравнения:
+$$
+    \sum y_i = n\hat{\beta_1} + \hat{\beta_2} \sum x_i
+    \quad \Longrightarrow \quad
+    \bar{y} = \hat{\beta_1} + \hat{\beta_2}\bar{x}
+    \quad \Longrightarrow \quad
+    \hat{\beta_1} = \bar{y} - \hat{\beta_2}\bar{x}
+$$
+
+Это ровно то самое замечательное свойство с лекции: точка $\left(\bar{x}, \bar{y}\right)$ лежит на линии регрессии
+
+Подставляем $\hat{\beta_1}$ во второе уравнение:
+\begin{gather*}
+    \sum x_i \left(y_i - \bar{y} + \hat{\beta_2}\bar{x} - \hat{\beta_2} x_i\right) = 0 \\
+    \sum x_i \left(y_i - \bar{y}\right) = \hat{\beta_2} \sum x_i \left(x_i - \bar{x}\right)
+\end{gather*}
+
+Пользуясь тождествами выше, получаем формулу с лекции:
+$$
+    \hat{\beta_2} = \frac{\sum \left(x_i - \bar{x}\right)\left(y_i - \bar{y}\right)}{\sum \left(x_i - \bar{x}\right)^2} = \frac{sCov(x, y)}{sVar(x)}
+$$
+
+Интерпретация: $\hat{\beta_2}$ показывает, на сколько единиц в среднем изменится $y$, если $x$ вырастет на одну единицу. Знак $\hat{\beta_2}$ совпадает со знаком выборочной ковариации $x$ и $y$
+
+\subsection{Свойства остатков МНК}
+
+Нормальные уравнения — это в точности условия ортогональности остатков регрессорам. Отсюда сразу следуют свойства, которые на лекции были даны списком:
+
+\begin{itemize}
+    \item $\sum \hat{e_i} = 0$ — первое нормальное уравнение (верно, только если в модели есть константа)
+    \item $\sum x_i \hat{e_i} = 0$ — второе нормальное уравнение
+    \item $\bar{y} = \overline{\hat{y}}$ — следствие первого: $\sum \hat{y_i} = \sum \left(y_i - \hat{e_i}\right) = \sum y_i$
+\end{itemize}
+
+В матричном виде все нормальные уравнения записываются одной строкой:
+$$
+    X'e = 0
+    \quad \Longleftrightarrow \quad
+    X'\left(y - X\hat{\beta}\right) = 0
+    \quad \Longleftrightarrow \quad
+    X'X\hat{\beta} = X'y
+$$
+
+Если матрица $X'X$ обратима, отсюда получается формула с лекции: $\hat{\beta}_{OLS} = \left(X'X\right)^{-1}X'y$
+
+Геометрический смысл: $\hat{y} = X\left(X'X\right)^{-1}X'y$ — проекция вектора $y$ на линейную оболочку столбцов $X$, а вектор остатков $e$ ортогонален этой оболочке. МНК ищет ближайшую к $y$ точку среди тех, которые модель вообще способна описать
+
+\subsection{Разложение общей суммы квадратов}
+
+Запишем отклонение от среднего как сумму двух слагаемых:
+$$
+    y_i - \bar{y} = \left(y_i - \hat{y_i}\right) + \left(\hat{y_i} - \bar{y}\right) = \hat{e_i} + \left(\hat{y_i} - \bar{y}\right)
+$$
+
+Возводим в квадрат и суммируем:
+$$
+    \sum \left(y_i - \bar{y}\right)^2 = \sum \hat{e_i}^2 + \sum \left(\hat{y_i} - \bar{y}\right)^2 + 2\sum \hat{e_i}\left(\hat{y_i} - \bar{y}\right)
+$$
+
+Осталось показать, что перекрёстное слагаемое равно нулю:
+$$
+    \sum \hat{e_i}\left(\hat{y_i} - \bar{y}\right) = \sum \hat{e_i}\left(\hat{\beta_1} + \hat{\beta_2}x_i - \bar{y}\right) = \left(\hat{\beta_1} - \bar{y}\right)\underbrace{\sum \hat{e_i}}_{= \, 0} + \hat{\beta_2}\underbrace{\sum x_i \hat{e_i}}_{= \, 0} = 0
+$$
+
+Получаем $TSS = RSS + ESS$. Обратите внимание: доказательство целиком опирается на нормальные уравнения, поэтому без константы в модели разложение, вообще говоря, ломается
+
+\subsection{Коэффициент детерминации в парной регрессии}
+
+Задача: показать, что в парной регрессии $R^2 = \left(sCorr(x, y)\right)^2$
+
+Решение. Так как $\hat{y_i} - \bar{y} = \hat{\beta_2}\left(x_i - \bar{x}\right)$, то
+$$
+    ESS = \hat{\beta_2}^2 \sum \left(x_i - \bar{x}\right)^2 = \frac{\left(\sum \left(x_i - \bar{x}\right)\left(y_i - \bar{y}\right)\right)^2}{\sum \left(x_i - \bar{x}\right)^2}
+$$
+
+Делим на $TSS = \sum \left(y_i - \bar{y}\right)^2$:
+$$
+    R^2 = \frac{ESS}{TSS} = \frac{\left(\sum \left(x_i - \bar{x}\right)\left(y_i - \bar{y}\right)\right)^2}{\sum \left(x_i - \bar{x}\right)^2 \sum \left(y_i - \bar{y}\right)^2} = \left(sCorr(x, y)\right)^2
+$$
+
+То есть в парной регрессии $R^2$ не различает, что на что регрессируем: он одинаков для регрессии $y$ на $x$ и для регрессии $x$ на $y$
+
+\subsection{Числовой пример}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lrrrrr}
+        \toprule
+        $x_i$ & 1 & 2 & 3 & 4 & 5 \\
+        $y_i$ & 2 & 4 & 5 & 4 & 5 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Считаем средние: $\bar{x} = 3$, $\bar{y} = 4$
+
+\begin{gather*}
+    \sum \left(x_i - \bar{x}\right)\left(y_i - \bar{y}\right) = (-2)(-2) + (-1) \cdot 0 + 0 \cdot 1 + 1 \cdot 0 + 2 \cdot 1 = 6 \\
+    \sum \left(x_i - \bar{x}\right)^2 = 4 + 1 + 0 + 1 + 4 = 10
+\end{gather*}
+
+Отсюда
+$$
+    \hat{\beta_2} = \frac{6}{10} = 0.6, \qquad
+    \hat{\beta_1} = 4 - 0.6 \cdot 3 = 2.2, \qquad
+    \hat{y_i} = 2.2 + 0.6 x_i
+$$
+
+Прогнозы и остатки:
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lrrrrr}
+        \toprule
+        $\hat{y_i}$ & 2.8    & 3.4 & 4.0 & 4.6    & 5.2    \\
+        $\hat{e_i}$ & $-0.8$ & 0.6 & 1.0 & $-0.6$ & $-0.2$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Проверка свойств остатков: $\sum \hat{e_i} = 0$ и $\sum x_i \hat{e_i} = 0$
+
+Суммы квадратов: $RSS = 2.4$, $ESS = \hat{\beta_2}^2 \cdot 10 = 3.6$, $TSS = 6$. Действительно, $TSS = RSS + ESS$, а
+$$
+    R^2 = 1 - \frac{2.4}{6} = 0.6
+$$
+
+\subsection{Подготовка: библиотеки и данные}
+
+Дальше та же теория проходится на реальных данных. Нам понадобятся NumPy и pandas для вычислений, \texttt{statsmodels} и \texttt{sklearn} для готовых реализаций МНК и plotly для графиков (графики в конспект не вставлены, ниже коротко описано, что на них видно)
+
+\begin{code}
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import plotly.express as px
+import plotly.graph_objects as go
+
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_squared_error, r2_score
+from sklearn.model_selection import train_test_split
+\end{code}
+
+Данные лежат в папке \texttt{data} рядом с конспектом. Если файла нет, функция загружает тот же датасет из коллекции R через \texttt{statsmodels}
+
+\begin{code}
+def load_dataset(name):
+    path = Path('data') / f'{name}.csv'
+    if path.exists():
+        return pd.read_csv(path, index_col=0)
+    dataset = sm.datasets.get_rdataset(name, package='datasets')
+    return dataset.data
+\end{code}
+
+\subsection{Датасет cars: парная регрессия}
+
+Датасет \texttt{cars} содержит 50 наблюдений, собранных в 1920-х годах (\href{https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/cars.html}{описание в документации R}):
+
+\begin{itemize}
+    \item \texttt{speed} — скорость, мили/ч
+    \item \texttt{dist} — длина тормозного пути, футы
+\end{itemize}
+
+\begin{code}
+cars = load_dataset('cars')
+cars_y = cars['dist']
+cars
+\end{code}
+
+\begin{output}
+             speed  dist
+observation
+0                4     2
+1                4    10
+2                7     4
+3                7    22
+4                8    16
+...            ...   ...
+45              24    70
+46              24    92
+47              24    93
+48              24   120
+49              25    85
+
+[50 rows x 2 columns]
+\end{output}
+
+\subsubsection{Знакомство с данными}
+
+Первым делом смотрим на данные глазами: диаграмма рассеяния \texttt{dist} от \texttt{speed} и гистограмма зависимой переменной
+
+\begin{code}
+cars_scatter = px.scatter(
+    cars, x='speed', y='dist',
+    labels={'speed': 'Скорость, мили/ч', 'dist': 'Длина тормозного пути, футы'},
+    title='Скорость и длина тормозного пути',
+)
+cars_scatter.show()
+
+# Распределение зависимой переменной.
+cars_hist = px.histogram(cars, x='dist', labels={'dist': 'Длина тормозного пути, футы'})
+cars_hist.update_layout(yaxis_title='Число наблюдений')
+cars_hist.show()
+\end{code}
+
+На диаграмме рассеяния видна возрастающая зависимость: чем выше скорость, тем длиннее тормозной путь, и прямая выглядит разумным первым приближением. При больших скоростях разброс тормозного пути заметно больше: например, при 24 милях/ч встречаются значения от 70 до 120 футов. Гистограмма показывает, что распределение \texttt{dist} несимметрично: основная масса наблюдений в средней части, справа — хвост из нескольких очень длинных тормозных путей
+
+\subsubsection{Задание 1. Прогноз константой}
+
+\textbf{Задание.} Найдите константу $c$, которая минимизирует $\frac{1}{n}\sum_{i = 1}^n \left(y_i - c\right)^2$. Чему равна MSE такого прогноза для \texttt{cars}?
+
+\textbf{Решение.} Множитель $\frac{1}{n}$ не меняет точку минимума, поэтому это в точности задача регрессии на константу, разобранная выше: минимум достигается при $c = \bar{y}$. MSE такого прогноза равна
+$$
+    \frac{1}{n}\sum_{i = 1}^n \left(y_i - \bar{y}\right)^2 = sVar(y) = \frac{TSS}{n},
+$$
+то есть выборочной дисперсии $y$. Это базовый уровень: любая разумная модель должна прогнозировать не хуже среднего
+
+\begin{code}
+cars_mean = cars_y.mean()
+cars_constant_pred = np.full(len(cars_y), cars_mean)
+cars_constant_mse = np.mean((cars_y - cars_constant_pred) ** 2)
+
+pd.Series({'Константный прогноз, футы': cars_mean, 'MSE, футы²': cars_constant_mse})
+\end{code}
+
+Ответ: константный прогноз равен $\bar{y} = 42{,}98$ фута, его MSE равна $650{,}7796$ фута$^2$
+
+\subsubsection{МНК в statsmodels}
+
+В \texttt{statsmodels} константа сама не добавляется: столбец из единиц в матрицу регрессоров $X$ нужно дописать функцией \texttt{sm.add\_constant}
+
+\begin{code}
+cars_X = sm.add_constant(cars[['speed']])
+cars_X
+\end{code}
+
+\begin{output}
+             const  speed
+observation
+0              1.0      4
+1              1.0      4
+2              1.0      7
+3              1.0      7
+4              1.0      8
+...            ...    ...
+45             1.0     24
+46             1.0     24
+47             1.0     24
+48             1.0     24
+49             1.0     25
+
+[50 rows x 2 columns]
+\end{output}
+
+Сначала описываем модель (\texttt{sm.OLS(y, X)}, порядок аргументов: сначала $y$, потом $X$), затем оцениваем её методом \texttt{fit}. Результат хранит оценки и все производные величины
+
+\begin{code}
+cars_model = sm.OLS(cars_y, cars_X)
+cars_res = cars_model.fit()
+cars_res.summary()
+\end{code}
+
+\begin{output}
+                            OLS Regression Results
+==============================================================================
+Dep. Variable:                   dist   R-squared:                       0.651
+Model:                            OLS   Adj. R-squared:                  0.644
+Method:                 Least Squares   F-statistic:                     89.57
+Date:                Mon, 14 Sep 2026   Prob (F-statistic):           1.49e-12
+Time:                        13:09:27   Log-Likelihood:                -206.58
+No. Observations:                  50   AIC:                             417.2
+Df Residuals:                      48   BIC:                             421.0
+Df Model:                           1
+Covariance Type:            nonrobust
+==============================================================================
+                 coef    std err          t      P>|t|      [0.025      0.975]
+------------------------------------------------------------------------------
+const        -17.5791      6.758     -2.601      0.012     -31.168      -3.990
+speed          3.9324      0.416      9.464      0.000       3.097       4.768
+==============================================================================
+Omnibus:                        8.975   Durbin-Watson:                   1.676
+Prob(Omnibus):                  0.011   Jarque-Bera (JB):                8.189
+Skew:                           0.885   Prob(JB):                       0.0167
+Kurtosis:                       3.893   Cond. No.                         50.7
+==============================================================================
+
+Notes:
+[1] Standard Errors assume that the covariance matrix of the errors is correctly specified.
+\end{output}
+
+Пока в \texttt{summary()} смотрим только на оценки коэффициентов (столбец \texttt{coef}), $R^2$ (\texttt{R-squared}) и число наблюдений (\texttt{No. Observations}). Строка \texttt{Df Residuals} — это $n - k = 50 - 2 = 48$. Стандартные ошибки, $t$-статистики, p-value и доверительные интервалы разбираются во второй лекции. Сами оценки удобно достать атрибутом \texttt{params}:
+
+\begin{code}
+cars_res.params
+\end{code}
+
+\begin{output}
+const   -17.579095
+speed     3.932409
+dtype: float64
+\end{output}
+
+Оценённая модель: $\hat{y_i} = -17{,}579 + 3{,}932\, x_i$, где $x_i$ — скорость, $y_i$ — тормозной путь
+
+\subsubsection{Задание 2. Интерпретация коэффициента}
+
+\textbf{Задание.} Объясните смысл коэффициента при \texttt{speed}. Укажите единицы измерения.
+
+\textbf{Решение.} Сравним прогнозы для скоростей $x$ и $x + 1$:
+$$
+    \left(\hat{\beta_1} + \hat{\beta_2}\left(x + 1\right)\right) - \left(\hat{\beta_1} + \hat{\beta_2} x\right) = \hat{\beta_2}
+$$
+
+При увеличении скорости на 1 милю/ч прогноз длины тормозного пути увеличивается примерно на 3,93 фута. Единицы коэффициента — единицы $y$, делённые на единицы $x$, то есть футы на милю/ч. Это интерпретация оценённой зависимости; сама регрессия не доказывает причинный эффект
+
+\subsubsection{Прогнозы и ошибки прогноза}
+
+Прогнозы на той же выборке, по которой оценивали модель (\emph{in-sample}), дают метод \texttt{predict} или атрибут \texttt{fittedvalues}
+
+\begin{code}
+cars_pred = cars_res.predict(cars_X)
+cars_pred
+\end{code}
+
+\begin{output}
+observation
+0     -1.849460
+1     -1.849460
+2      9.947766
+3      9.947766
+4     13.880175
+        ...
+45    76.798715
+46    76.798715
+47    76.798715
+48    76.798715
+49    80.731124
+Length: 50, dtype: float64
+\end{output}
+
+\begin{code}
+np.allclose(cars_pred, cars_res.fittedvalues)
+\end{code}
+
+\begin{output}
+True
+\end{output}
+
+Заметим, что при скорости 4 мили/ч модель прогнозирует отрицательный тормозной путь ($-1{,}85$ фута): прямая — лишь приближение, и на краю диапазона данных оно уже даёт бессмысленный ответ
+
+Ошибка прогноза — это факт минус прогноз, то есть остаток $\hat{e_i} = y_i - \hat{y_i}$. В \texttt{statsmodels} остатки хранятся в атрибуте \texttt{resid}
+
+\begin{code}
+cars_errors = cars_res.resid
+cars_errors
+\end{code}
+
+\begin{output}
+observation
+0      3.849460
+1     11.849460
+2     -5.947766
+3     12.052234
+4      2.119825
+        ...
+45    -6.798715
+46    15.201285
+47    16.201285
+48    43.201285
+49     4.268876
+Length: 50, dtype: float64
+\end{output}
+
+\begin{code}
+np.allclose(cars_errors, cars_y - cars_pred)
+\end{code}
+
+\begin{output}
+True
+\end{output}
+
+Линию регрессии рисуем поверх облака точек; чтобы линия рисовалась слева направо, наблюдения сортируем по скорости (код немного сокращён)
+
+\begin{code}
+cars_line = cars.assign(pred=cars_pred).sort_values('speed')
+cars_fit_fig = go.Figure()
+cars_fit_fig.add_trace(go.Scatter(
+    x=cars['speed'], y=cars_y, mode='markers', name='Фактические наблюдения',
+))
+cars_fit_fig.add_trace(go.Scatter(
+    x=cars_line['speed'], y=cars_line['pred'], mode='lines',
+    name='Прогноз МНК', line=dict(color='red', width=3),
+))
+cars_fit_fig.update_layout(
+    xaxis_title='Скорость, мили/ч', yaxis_title='Длина тормозного пути, футы',
+)
+cars_fit_fig.show()
+\end{code}
+
+На графике прямая проходит через середину облака точек; отклонения точек от неё по вертикали — это и есть остатки $\hat{e_i}$. Самый большой положительный остаток — у наблюдения 48 (120 футов при 24 милях/ч, остаток $43{,}2$ фута)
+
+\subsubsection{Задание 3. Суммы квадратов и MSE}
+
+\textbf{Задание.} Посчитайте $RSS$, $ESS$, $TSS$ и MSE по фактическим значениям $y_i$ и прогнозам $\hat{y_i}$. Сравните суммы квадратов с атрибутами \texttt{statsmodels} и проверьте равенство $TSS = RSS + ESS$. Модель оценена МНК с константой, все расчёты выполняются на выборке оценивания.
+
+\textbf{Решение.} Считаем по определениям:
+\begin{gather*}
+    RSS = \sum \left(y_i - \hat{y_i}\right)^2, \qquad
+    ESS = \sum \left(\hat{y_i} - \bar{y}\right)^2, \qquad
+    TSS = \sum \left(y_i - \bar{y}\right)^2, \\
+    MSE = \frac{1}{n}\sum \left(y_i - \hat{y_i}\right)^2 = \frac{RSS}{n}
+\end{gather*}
+
+\begin{code}
+cars_ess = np.sum((cars_pred - cars_y.mean()) ** 2)
+cars_rss = np.sum((cars_y - cars_pred) ** 2)
+cars_tss = np.sum((cars_y - cars_y.mean()) ** 2)
+cars_mse = np.mean((cars_y - cars_pred) ** 2)
+
+print('TSS = RSS + ESS:', np.isclose(cars_tss, cars_rss + cars_ess))
+print('MSE = RSS / n:', np.isclose(cars_mse, cars_rss / len(cars_y)))
+
+pd.DataFrame({
+    'Расчёт': [cars_rss, cars_ess, cars_tss, cars_mse],
+    'Проверка': [cars_res.ssr, cars_res.ess, cars_res.centered_tss,
+                 cars_res.ssr / len(cars_y)],
+}, index=['RSS', 'ESS', 'TSS', 'MSE'])
+\end{code}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{llr}
+        \toprule
+        Величина & Смысл & Значение \\
+        \midrule
+        $RSS$ & Residual Sum of Squares, сумма квадратов ошибок прогноза & 11353,521051 \\
+        $ESS$ & Explained Sum of Squares, объяснённая сумма квадратов & 21185,458949 \\
+        $TSS$ & Total Sum of Squares, общая сумма квадратов & 32538,980000 \\
+        MSE & Mean Squared Error, средняя квадратичная ошибка & 227,070421 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Обе проверки дают \texttt{True}, и расчёт совпадает с атрибутами \texttt{statsmodels}. Названия атрибутов стоит запомнить: сумма квадратов остатков (наш $RSS$) называется \texttt{ssr} (sum of squared residuals), объяснённая — \texttt{ess}, общая — \texttt{centered\_tss} (центрированная, то есть с вычитанием $\bar{y}$). Заодно видно, что $TSS / n = 32538{,}98 / 50 = 650{,}7796$ — ровно MSE константного прогноза из задания 1
+
+Ещё одна ловушка в названиях: $MSE = RSS / n$, а атрибут \texttt{cars\_res.mse\_resid} возвращает $RSS / \left(n - k\right)$, где $k$ — число коэффициентов вместе с константой (в парной регрессии $k = 2$). Это несмещённая оценка дисперсии случайной ошибки, о ней речь пойдёт дальше в курсе (\href{https://www.statsmodels.org/stable/generated/statsmodels.regression.linear_model.RegressionResults.mse_resid.html}{описание атрибута})
+
+\subsubsection{Коэффициент детерминации}
+
+\begin{code}
+cars_res.rsquared
+\end{code}
+
+\begin{output}
+np.float64(0.6510793807582509)
+\end{output}
+
+Для МНК с константой на выборке оценивания две формулы $R^2$ совпадают:
+
+\begin{code}
+pd.Series({
+    '1 - RSS / TSS': 1 - cars_res.ssr / cars_res.centered_tss,
+    'ESS / TSS': cars_res.ess / cars_res.centered_tss,
+    'statsmodels': cars_res.rsquared,
+})
+\end{code}
+
+\begin{output}
+1 - RSS / TSS    0.651079
+ESS / TSS        0.651079
+statsmodels      0.651079
+dtype: float64
+\end{output}
+
+Удобная интерпретация: поделим числитель и знаменатель на $n$,
+$$
+    R^2 = 1 - \frac{RSS / n}{TSS / n} = 1 - \frac{MSE \text{ модели}}{MSE \text{ прогноза средним}} = 1 - \frac{227{,}070421}{650{,}7796} \approx 0{,}651
+$$
+
+То есть на этой выборке парная регрессия уменьшает MSE примерно на 65,1\% по сравнению с прогнозом средним $\bar{y}$
+
+\subsubsection{Задание 4. Свойства МНК}
+
+\textbf{Задание.} Для парной регрессии с константой на выборке оценивания (обе переменные непостоянны):
+\begin{enumerate}
+    \item Найдите сумму ошибок прогноза
+    \item Получите прогноз при средней скорости и сравните его со средней длиной тормозного пути
+    \item Сравните $R^2$ с квадратом выборочной корреляции \texttt{speed} и \texttt{dist}
+\end{enumerate}
+
+\textbf{Решение.} Все три факта доказаны выше: $\sum \hat{e_i} = 0$ — первое нормальное уравнение; $\hat{\beta_1} = \bar{y} - \hat{\beta_2}\bar{x}$, поэтому прогноз в точке $\bar{x}$ равен $\bar{y}$; в парной регрессии $R^2 = \left(sCorr(x, y)\right)^2$. Проверяем численно
+
+\begin{code}
+cars_sum_errors = cars_errors.sum()
+cars_pred_at_mean = cars_res.params['const'] + cars_res.params['speed'] * cars['speed'].mean()
+cars_sample_corr = cars['speed'].corr(cars_y)
+
+display(pd.Series({
+    'Сумма ошибок': cars_sum_errors,
+    'Прогноз в точке среднего x': cars_pred_at_mean,
+    'Среднее y': cars_y.mean(),
+    'Квадрат выборочной корреляции': cars_sample_corr ** 2,
+    'R²': cars_res.rsquared,
+}))
+
+pd.Series({
+    'Сумма ошибок близка к нулю': np.isclose(cars_sum_errors, 0, atol=1e-8),
+    'Прямая проходит через точку средних': np.isclose(cars_pred_at_mean, cars_y.mean()),
+    'R² равен квадрату корреляции': np.isclose(cars_res.rsquared, cars_sample_corr ** 2),
+})
+\end{code}
+
+Результаты:
+\begin{itemize}
+    \item Сумма ошибок — примерно $-1{,}14 \cdot 10^{-13}$, то есть ноль с погрешностью округления. Поэтому сравнивать с нулём нужно через \texttt{np.isclose}, а не через \texttt{==}
+    \item Прогноз при средней скорости и средняя длина тормозного пути совпадают: 42,98 фута
+    \item Квадрат выборочной корреляции и $R^2$ совпадают: 0,651079
+\end{itemize}
+
+Все три проверки дают \texttt{True}
+
+\subsubsection{Прогноз для новой скорости}
+
+В \texttt{cars} скорости лежат в диапазоне от 4 до 25 миль/ч. Получим прогнозы для 20, 40 и 60 миль/ч. Последние два случая — экстраполяция, то есть прогноз за пределами диапазона, на котором оценивалась модель. Фактических значений тормозного пути в этих точках у нас нет, поэтому качество таких прогнозов оценить нельзя
+
+\begin{code}
+cars_new = pd.DataFrame({'speed': [20, 40, 60]})
+cars_new_X = sm.add_constant(cars_new, has_constant='add')[cars_X.columns]
+cars_new_result = cars_new.rename(columns={'speed': 'Скорость, мили/ч'}).copy()
+cars_new_result['Прогноз, футы'] = cars_res.predict(cars_new_X)
+cars_new_result['Положение'] = ['В диапазоне данных', 'Экстраполяция', 'Экстраполяция']
+cars_new_result
+\end{code}
+
+\begin{output}
+   Скорость, мили/ч  Прогноз, футы           Положение
+0                20      61.069080  В диапазоне данных
+1                40     139.717255       Экстраполяция
+2                60     218.365431       Экстраполяция
+\end{output}
+
+Две технические детали. Новые данные должны иметь ту же структуру, что и $X$ при оценивании: тот же столбец единиц и тот же порядок столбцов (отсюда \texttt{[cars\_X.columns]}). Параметр \texttt{has\_constant='add'} заставляет добавить константу всегда: по умолчанию \texttt{add\_constant} пропускает добавление, если в таблице уже есть постоянный столбец, а на новых данных (например, из одной строки) признак легко оказывается постоянным. Прогноз — это просто $\hat{\beta_1} + \hat{\beta_2} x$: например, $-17{,}579095 + 3{,}932409 \cdot 20 \approx 61{,}07$
+
+\subsection{Датасет swiss: множественная регрессия}
+
+Датасет \texttt{swiss} содержит данные о 47 франкоязычных регионах Швейцарии около 1888 года (\href{https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/swiss.html}{описание в документации R}). В модели используем:
+
+\begin{itemize}
+    \item \texttt{Fertility} — стандартизированный показатель фертильности $I_g$ в шкале от 0 до 100
+    \item \texttt{Agriculture} — доля мужчин, занятых в сельском хозяйстве, \%
+    \item \texttt{Education} — доля призывников с образованием выше начального, \%
+    \item \texttt{Catholic} — доля католиков, \%
+\end{itemize}
+
+\begin{code}
+swiss = load_dataset('swiss')
+swiss
+\end{code}
+
+\begin{output}
+              Fertility  Agriculture  Examination  Education  Catholic  \
+region
+Courtelary         80.2         17.0           15         12      9.96
+Delemont           83.1         45.1            6          9     84.84
+Franches-Mnt       92.5         39.7            5          5     93.40
+Moutier            85.8         36.5           12          7     33.77
+Neuveville         76.9         43.5           17         15      5.16
+...                 ...          ...          ...        ...       ...
+Val de Ruz         77.6         37.6           15          7      4.97
+ValdeTravers       67.6         18.7           25          7      8.65
+V. De Geneve       35.0          1.2           37         53     42.34
+Rive Droite        44.7         46.6           16         29     50.43
+Rive Gauche        42.8         27.7           22         29     58.33
+
+              Infant.Mortality
+region
+Courtelary                22.2
+Delemont                  22.2
+Franches-Mnt              20.2
+Moutier                   20.3
+Neuveville                20.6
+...                        ...
+Val de Ruz                20.0
+ValdeTravers              19.5
+V. De Geneve              18.0
+Rive Droite               18.2
+Rive Gauche               19.3
+
+[47 rows x 6 columns]
+\end{output}
+
+Попарные зависимости смотрим на матрице диаграмм рассеяния
+
+\begin{code}
+swiss_features = ['Agriculture', 'Education', 'Catholic']
+swiss_scatter = px.scatter_matrix(swiss, dimensions=['Fertility'] + swiss_features)
+swiss_scatter.update_traces(diagonal_visible=False, showupperhalf=False)
+swiss_scatter.show()
+\end{code}
+
+На графиках видно, что фертильность заметно ниже в регионах с более высоким уровнем образования, а с долями сельского хозяйства и католиков связь скорее положительная. Доля католиков распределена необычно: большинство регионов либо почти целиком католические, либо почти целиком протестантские
+
+\subsubsection{МНК в statsmodels}
+
+Оцениваем модель
+$$
+    Fertility_i = \beta_1 + \beta_2 Agriculture_i + \beta_3 Education_i + \beta_4 Catholic_i + \varepsilon_i,
+$$
+здесь $n = 47$, $k = 4$. Код тот же, что и для парной регрессии, только в $X$ теперь три столбца признаков
+
+\begin{code}
+swiss_y = swiss['Fertility']
+swiss_X = sm.add_constant(swiss[swiss_features])
+swiss_model = sm.OLS(swiss_y, swiss_X)
+swiss_res = swiss_model.fit()
+swiss_res.summary()
+\end{code}
+
+\begin{output}
+                            OLS Regression Results
+==============================================================================
+Dep. Variable:              Fertility   R-squared:                       0.642
+Model:                            OLS   Adj. R-squared:                  0.617
+Method:                 Least Squares   F-statistic:                     25.73
+Date:                Mon, 14 Sep 2026   Prob (F-statistic):           1.09e-09
+Time:                        13:09:27   Log-Likelihood:                -160.71
+No. Observations:                  47   AIC:                             329.4
+Df Residuals:                      43   BIC:                             336.8
+Df Model:                           3
+Covariance Type:            nonrobust
+===============================================================================
+                  coef    std err          t      P>|t|      [0.025      0.975]
+-------------------------------------------------------------------------------
+const          86.2250      4.735     18.211      0.000      76.677      95.773
+Agriculture    -0.2030      0.071     -2.854      0.007      -0.347      -0.060
+Education      -1.0721      0.156     -6.881      0.000      -1.386      -0.758
+Catholic        0.1452      0.030      4.817      0.000       0.084       0.206
+==============================================================================
+Omnibus:                        2.226   Durbin-Watson:                   1.360
+Prob(Omnibus):                  0.329   Jarque-Bera (JB):                1.379
+Skew:                           0.111   Prob(JB):                        0.502
+Kurtosis:                       2.191   Cond. No.                         319.
+==============================================================================
+
+Notes:
+[1] Standard Errors assume that the covariance matrix of the errors is correctly specified.
+\end{output}
+
+Интерпретация во множественной регрессии всегда идёт «при прочих равных»: при увеличении \texttt{Education} на 1 процентный пункт прогноз \texttt{Fertility} снижается примерно на 1,07 пункта при неизменных \texttt{Agriculture} и \texttt{Catholic}. Аналогично рост доли католиков на 1 п.\,п. связан с ростом прогноза фертильности на 0,145 пункта, а рост доли занятых в сельском хозяйстве — со снижением на 0,203 пункта. Это связь между показателями регионов, причинного вывода здесь нет
+
+Обратите внимание на \texttt{Agriculture}: на диаграмме рассеяния её связь с \texttt{Fertility} скорее положительная, а коэффициент в множественной регрессии отрицательный. Противоречия нет: коэффициент множественной регрессии показывает связь при фиксированных остальных регрессорах, а сельскохозяйственные регионы в среднем ещё и менее образованные, так что попарная связь смешивает оба эффекта
+
+\subsubsection{МНК в sklearn}
+
+В \texttt{sklearn} интерфейс другой: модель создаётся заранее, обучается методом \texttt{fit(X, y)} (порядок аргументов обратный по сравнению с \texttt{sm.OLS}), а константа включена по умолчанию (\texttt{fit\_intercept=True}), поэтому столбец единиц сюда не добавляем
+
+\begin{code}
+swiss_lr = LinearRegression()
+swiss_lr.fit(swiss[swiss_features], swiss_y)
+swiss_sklearn_pred = swiss_lr.predict(swiss[swiss_features])
+swiss_sklearn_pred
+\end{code}
+
+\begin{output}
+array([71.35382264, 79.73758085, 86.36549514, 76.21256604, 62.05991723,
+       84.70364745, 77.94869155, 77.98965293, 82.07989878, 76.37830652,
+       81.01451288, 62.0080372 , 65.34455576, 61.6781127 , 67.20324234,
+       72.85406319, 71.22372852, 54.02436575, 62.00809331, 62.16631963,
+       64.12130135, 72.47751332, 65.22298831, 69.41764607, 71.04507353,
+       66.61075907, 70.4874022 , 64.27981501, 63.09323696, 68.48320827,
+       81.11781538, 77.02790968, 80.3883806 , 78.28371716, 84.09310979,
+       75.54878345, 80.27331719, 73.5352794 , 66.37864251, 74.87034102,
+       70.5255408 , 50.79966469, 71.80742595, 76.179179  , 35.3054172 ,
+       52.99370949, 57.9782122 ])
+\end{output}
+
+Наклоны лежат в \texttt{coef\_}, а константа — отдельно в \texttt{intercept\_}. Соберём их в один вектор и сравним со \texttt{statsmodels}
+
+\begin{code}
+swiss_sklearn_params = pd.Series(
+    np.r_[swiss_lr.intercept_, swiss_lr.coef_], index=swiss_X.columns,
+)
+pd.DataFrame({'statsmodels': swiss_res.params, 'sklearn': swiss_sklearn_params})
+\end{code}
+
+\begin{output}
+             statsmodels    sklearn
+const          86.225020  86.225020
+Agriculture    -0.203038  -0.203038
+Education      -1.072147  -1.072147
+Catholic        0.145201   0.145201
+\end{output}
+
+\begin{code}
+np.allclose(swiss_res.predict(swiss_X), swiss_sklearn_pred)
+\end{code}
+
+\begin{output}
+True
+\end{output}
+
+Коэффициенты и прогнозы совпадают: это один и тот же МНК, просто \texttt{statsmodels} ориентирован на статистический вывод (\texttt{summary()}), а \texttt{sklearn} — на прогнозирование и встраивание в пайплайны машинного обучения
+
+\subsubsection{Матричная формула МНК}
+
+При полном столбцовом ранге $X$ (столбцы линейно независимы, тогда $X'X$ обратима) оценка равна $\hat{\beta} = \left(X'X\right)^{-1}X'y$. Сначала проверяем ранг, затем считаем формулу напрямую
+
+\begin{code}
+swiss_rank = np.linalg.matrix_rank(swiss_X)
+print(f'Ранг X: {swiss_rank}; число столбцов: {swiss_X.shape[1]}')
+assert swiss_rank == swiss_X.shape[1]
+
+swiss_beta_matrix = np.linalg.inv(swiss_X.T @ swiss_X) @ (swiss_X.T @ swiss_y)
+pd.Series(swiss_beta_matrix, index=swiss_X.columns)
+\end{code}
+
+\begin{output}
+Ранг X: 4; число столбцов: 4
+
+const          86.225020
+Agriculture    -0.203038
+Education      -1.072147
+Catholic        0.145201
+dtype: float64
+\end{output}
+
+Явное обращение здесь — для наглядности. На практике \texttt{np.linalg.lstsq} решает задачу МНК $\min_b \|y - Xb\|^2$ без явного обращения матрицы $X'X$, что численно устойчивее
+
+\begin{code}
+swiss_beta_lstsq = np.linalg.lstsq(swiss_X, swiss_y, rcond=None)[0]
+pd.DataFrame({
+    'statsmodels': swiss_res.params,
+    'sklearn': swiss_sklearn_params,
+    'Матричная формула': swiss_beta_matrix,
+    'np.linalg.lstsq': swiss_beta_lstsq,
+})
+\end{code}
+
+\begin{output}
+             statsmodels    sklearn  Матричная формула  np.linalg.lstsq
+const          86.225020  86.225020          86.225020        86.225020
+Agriculture    -0.203038  -0.203038          -0.203038        -0.203038
+Education      -1.072147  -1.072147          -1.072147        -1.072147
+Catholic        0.145201   0.145201           0.145201         0.145201
+\end{output}
+
+Все четыре способа дают одни и те же оценки
+
+\subsubsection{Задание 5. Свой класс МНК}
+
+\textbf{Задание.} Напишите класс \texttt{MyOLS}, используя только NumPy (готовые модели из \texttt{statsmodels} и \texttt{sklearn} внутри класса использовать нельзя):
+\begin{itemize}
+    \item \texttt{fit(X, y)} добавляет константу, вычисляет коэффициенты по матричной формуле МНК и сохраняет их в \texttt{self.beta\_}. Первый коэффициент — константа. Метод возвращает \texttt{self}
+    \item \texttt{predict(X)} возвращает вектор прогнозов с помощью сохранённых коэффициентов
+\end{itemize}
+На вход подаём \texttt{X} размера \texttt{(n, k)} без столбца единиц и \texttt{y} размера \texttt{(n,)}. Предполагаем, что после добавления константы матрица имеет полный столбцовый ранг. Оцените своим классом модели для \texttt{cars} и \texttt{swiss} с теми же признаками, что выше, сравните коэффициенты и прогнозы со \texttt{statsmodels}. Для \texttt{cars} также получите прогнозы при скоростях 20, 40 и 60 миль/ч.
+
+\textbf{Решение.} Константу добавляем через \texttt{np.column\_stack}, а вместо обращения матрицы решаем систему нормальных уравнений $X'X\hat{\beta} = X'y$ функцией \texttt{np.linalg.solve}: это та же матричная формула, но без явного вычисления $\left(X'X\right)^{-1}$
+
+\begin{code}
+class MyOLS:
+    def __init__(self):
+        self.beta_ = None
+
+    def fit(self, X, y):
+        X = np.asarray(X, dtype=float)
+        y = np.asarray(y, dtype=float)
+        X_const = np.column_stack((np.ones(X.shape[0]), X))
+        self.beta_ = np.linalg.solve(X_const.T @ X_const, X_const.T @ y)
+        return self
+
+    def predict(self, X):
+        if self.beta_ is None:
+            raise ValueError('Сначала вызовите fit.')
+        X = np.asarray(X, dtype=float)
+        X_const = np.column_stack((np.ones(X.shape[0]), X))
+        return X_const @ self.beta_
+\end{code}
+
+Константу нужно добавлять и в \texttt{fit}, и в \texttt{predict}: иначе размерности $X$ и $\hat{\beta}$ не совпадут. \texttt{np.asarray} позволяет подавать на вход и таблицы pandas, и списки, и массивы NumPy. Возврат \texttt{self} из \texttt{fit} позволяет писать цепочки вида \texttt{MyOLS().fit(X, y).predict(X)}, как в \texttt{sklearn}
+
+\begin{code}
+my_cars = MyOLS().fit(cars[['speed']], cars_y)
+my_swiss = MyOLS().fit(swiss[swiss_features], swiss_y)
+
+pd.Series({
+    'cars: коэффициенты': np.allclose(my_cars.beta_, cars_res.params),
+    'cars: прогнозы': np.allclose(my_cars.predict(cars[['speed']]), cars_pred),
+    'swiss: коэффициенты': np.allclose(my_swiss.beta_, swiss_res.params),
+    'swiss: прогнозы': np.allclose(my_swiss.predict(swiss[swiss_features]),
+                                  swiss_res.predict(swiss_X)),
+    'cars: новые скорости': np.allclose(my_cars.predict([[20], [40], [60]]),
+                                       cars_res.predict(cars_new_X)),
+})
+\end{code}
+
+Все пять проверок дают \texttt{True}. Для \texttt{cars} получаем константу $-17{,}579095$ и коэффициент при скорости $3{,}932409$, прогнозы для 20, 40 и 60 миль/ч — 61,069080, 139,717255 и 218,365431 фута, ровно как у \texttt{statsmodels}
+
+\subsection{Дополнительное задание: качество на новых данных}
+
+До сих пор все метрики считались на той же выборке, по которой оценивалась модель (\emph{in-sample}). Но для прогнозирования важно, насколько хорошо модель работает на новых данных (\emph{out-of-sample})
+
+\textbf{Задание.} Разделите \texttt{cars} на обучающую и тестовую части: 80\% и 20\%, \texttt{random\_state=42}. Оцените модель на обучающей части. Посчитайте MSE и $R^2$ отдельно на обеих частях и сравните результаты.
+
+\textbf{Решение.} Тестовые наблюдения не участвуют в оценивании коэффициентов, поэтому для модели они — новые данные
+
+\begin{code}
+cars_train, cars_test = train_test_split(cars, test_size=0.2, random_state=42)
+cars_train_X = sm.add_constant(cars_train[['speed']], has_constant='add')
+cars_test_X = sm.add_constant(cars_test[['speed']], has_constant='add')
+cars_train_y = cars_train['dist']
+cars_test_y = cars_test['dist']
+
+cars_holdout_res = sm.OLS(cars_train_y, cars_train_X).fit()
+cars_train_pred = cars_holdout_res.predict(cars_train_X)
+cars_test_pred = cars_holdout_res.predict(cars_test_X)
+
+cars_holdout_metrics = pd.DataFrame({
+    'Число наблюдений': [len(cars_train_y), len(cars_test_y)],
+    'MSE': [mean_squared_error(cars_train_y, cars_train_pred),
+            mean_squared_error(cars_test_y, cars_test_pred)],
+    'R²': [r2_score(cars_train_y, cars_train_pred),
+           r2_score(cars_test_y, cars_test_pred)],
+}, index=['Обучающая часть', 'Тестовая часть'])
+display(cars_holdout_metrics)
+
+# Проверим формулу R² на тестовой части вручную.
+cars_test_rss = np.sum((cars_test_y - cars_test_pred) ** 2)
+cars_test_tss = np.sum((cars_test_y - cars_test_y.mean()) ** 2)
+np.isclose(1 - cars_test_rss / cars_test_tss, r2_score(cars_test_y, cars_test_pred))
+\end{code}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lrrr}
+        \toprule
+        Часть выборки & Наблюдений & MSE & $R^2$ \\
+        \midrule
+        Обучающая & 40 & 217,222539 & 0,645125 \\
+        Тестовая  & 10 & 275,428983 & 0,615773 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+На тестовой части MSE выше, а $R^2$ ниже: на данных, которые модель «не видела», она прогнозирует хуже. При другом разбиении (другом \texttt{random\_state}) результат может измениться, тестовая часть из 10 наблюдений — маленькая
+
+Важные замечания про метрики на новых данных:
+\begin{itemize}
+    \item В формуле $R^2 = 1 - \dfrac{\sum \left(y_i - \hat{y_i}\right)^2}{\sum \left(y_i - \bar{y}\right)^2}$ среднее $\bar{y}$ берётся по той части, на которой считаем метрику. Ручная проверка тестового $R^2$ даёт \texttt{True}
+    \item На новых данных $R^2$ может быть отрицательным: это значит, что модель прогнозирует хуже, чем среднее тестовой выборки
+    \item Свойства из заданий 3 и 4 — следствия нормальных уравнений, а они выполнены только на выборке оценивания. Поэтому на тестовой части сумма ошибок прогноза не обязана равняться нулю, а $TSS = RSS + ESS$ в общем случае не выполняется
+\end{itemize}
+
+\subsection{Дополнительно: МНК в PyTorch}
+
+МНК-оценку можно найти не по формуле, а численной оптимизацией, как обучают нейросети. Найдём коэффициенты парной регрессии на всём \texttt{cars}, минимизируя MSE:
+$$
+    \hat{\beta} = \operatorname*{arg\,min}_{b_1, b_2} \frac{1}{n}\sum_{i = 1}^n \left(y_i - b_1 - b_2 x_i\right)^2
+$$
+
+При фиксированном $n$ минимизаторы MSE и $RSS$ совпадают, поэтому ответ должен совпасть с МНК
+
+\begin{code}
+import torch
+import torch.nn as nn
+from torch.optim import Adam
+\end{code}
+
+Модель $\hat{y} = a + bx$ можно задать двумя способами: явно объявить два параметра или взять готовый линейный слой \texttt{nn.Linear(1, 1)} (один вход, один выход), у которого \texttt{weight} — наклон, а \texttt{bias} — константа
+
+\begin{code}
+class LinearExplicit(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.a = nn.Parameter(torch.tensor(0.0))
+        self.b = nn.Parameter(torch.tensor(0.0))
+
+    def forward(self, x):
+        return self.a + self.b * x
+
+
+class LinearLayer(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.lin = nn.Linear(1, 1)
+
+    def forward(self, x):
+        return self.lin(x)
+\end{code}
+
+Данные переводим в тензоры формы $(n, 1)$ типа \texttt{float32}. Начальные параметры \texttt{LinearLayer} случайны, поэтому фиксируем зерно генератора
+
+\begin{code}
+torch_inputs = torch.tensor(cars[['speed']].to_numpy(), dtype=torch.float32)
+torch_labels = torch.tensor(cars[['dist']].to_numpy(), dtype=torch.float32)
+
+torch.manual_seed(0)
+torch_model = LinearLayer()
+torch_optimizer = Adam(torch_model.parameters(), lr=0.05)
+\end{code}
+
+Цикл обучения: на каждой эпохе обнуляем накопленные градиенты (\texttt{zero\_grad}), считаем прогноз и MSE по всей выборке, вычисляем градиент функции потерь по параметрам (\texttt{backward}) и делаем шаг оптимизатора Adam (\texttt{step})
+
+\begin{code}
+torch_history = []
+for epoch in range(5000):
+    torch_optimizer.zero_grad()
+    torch_pred = torch_model(torch_inputs)
+    torch_loss = ((torch_pred - torch_labels) ** 2).mean()   # MSE по всей выборке
+    torch_loss.backward()
+    torch_optimizer.step()
+
+    if epoch % 500 == 0:
+        torch_history.append({'Эпоха': epoch, 'MSE': torch_loss.item()})
+
+# Итоговую MSE считаем после последнего обновления параметров.
+with torch.no_grad():
+    torch_final_pred = torch_model(torch_inputs)
+    torch_final_mse = ((torch_final_pred - torch_labels) ** 2).mean().item()
+torch_history.append({'Эпоха': 5000, 'MSE': torch_final_mse})
+pd.DataFrame(torch_history)
+\end{code}
+
+\begin{output}
+    Эпоха          MSE
+0       0  2463.650635
+1     500   257.190765
+2    1000   240.053360
+3    1500   230.828476
+4    2000   227.753159
+5    2500   227.139877
+6    3000   227.073792
+7    3500   227.070496
+8    4000   227.070435
+9    4500   227.070450
+10   5000   227.070404
+\end{output}
+
+MSE быстро падает с начальных 2463,65 и к 3500-й эпохе выходит на уровень МНК $\approx 227{,}07$. Сравним коэффициенты и итоговую MSE со \texttt{statsmodels}
+
+\begin{code}
+torch_params = pd.Series({
+    'const': torch_model.lin.bias.item(),
+    'speed': torch_model.lin.weight.item(),
+})
+pd.DataFrame({'statsmodels': cars_res.params, 'PyTorch': torch_params})
+\end{code}
+
+\begin{output}
+       statsmodels    PyTorch
+const   -17.579095 -17.579010
+speed     3.932409   3.932404
+\end{output}
+
+\begin{code}
+pd.Series({'MSE statsmodels': np.mean(cars_res.resid ** 2), 'MSE PyTorch': torch_final_mse})
+\end{code}
+
+\begin{output}
+MSE statsmodels    227.070421
+MSE PyTorch        227.070404
+dtype: float64
+\end{output}
+
+Коэффициенты и MSE близки к результату \texttt{statsmodels}. Небольшие различия связаны с конечным числом шагов оптимизации и точностью \texttt{float32}. Для линейной регрессии такой путь избыточен — есть точная формула, — но он показывает, что МНК — это просто минимизация функции потерь, и тот же подход работает для моделей, у которых формулы для оценок нет (\href{https://docs.pytorch.org/tutorials/recipes/recipes/zeroing_out_gradients.html}{о градиентах в PyTorch})
+
+\subsection{Как это считается на Python}
+
+Ниже весь путь на \texttt{cars} собран в один короткий листинг — шпаргалка по тому, что подробно разобрано выше
+
+\begin{code}
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+
+df = pd.read_csv('data/cars.csv', index_col=0)   # speed (мили в час), dist (футы)
+x = df['speed'].to_numpy()
+y = df['dist'].to_numpy()
+
+# 1. МНК руками по формулам парной регрессии
+beta2 = np.sum((x - x.mean()) * (y - y.mean())) / np.sum((x - x.mean()) ** 2)
+beta1 = y.mean() - beta2 * x.mean()
+
+# 2. МНК в матричном виде
+X = sm.add_constant(x)                      # добавляем столбец из единиц
+beta = np.linalg.solve(X.T @ X, X.T @ y)    # надёжнее, чем np.linalg.inv
+
+# 3. МНК через statsmodels
+model = sm.OLS(y, X).fit()
+print(model.params)          # те же beta1, beta2
+print(model.summary())
+
+# 4. Суммы квадратов и коэффициент детерминации
+y_hat = X @ beta
+e = y - y_hat
+rss = np.sum(e ** 2)
+tss = np.sum((y - y.mean()) ** 2)
+ess = np.sum((y_hat - y.mean()) ** 2)
+
+print(rss + ess, tss)                 # совпадают
+print(1 - rss / tss, model.rsquared)  # тоже совпадают
+print(e.sum(), (x * e).sum())         # оба нуля с точностью до машинной
+\end{code}
+
+Полезно помнить:
+
+\begin{itemize}
+    \item Константа не добавляется сама: без \texttt{sm.add\_constant} модель оценивается без свободного члена, и ломаются и $R^2$, и свойства остатков
+    \item Считать $\left(X'X\right)^{-1}$ через \texttt{np.linalg.inv} не нужно: \texttt{np.linalg.solve} и \texttt{np.linalg.lstsq} точнее и устойчивее численно
+    \item В \texttt{sklearn} за константу в \texttt{LinearRegression} отвечает параметр \texttt{fit\_intercept} (по умолчанию \texttt{True}), а $R^2$ считает метод \texttt{score}
+\end{itemize}
+
+\subsection{Подводные камни}
+
+\begin{itemize}
+    \item $R^2$ не убывает при добавлении любого нового регрессора, даже бессмысленного, поэтому сравнивать по нему модели с разным числом регрессоров нельзя
+    \item Регрессия $y$ на $x$ и регрессия $x$ на $y$ дают разные прямые. Их коэффициенты связаны соотношением $\hat{\beta}_{y|x} \cdot \hat{\beta}_{x|y} = R^2$
+    \item Высокий $R^2$ ничего не говорит о причинно-следственной связи
+    \item Единицы измерения: если заменить $x$ на $cx$, то $\hat{\beta_2}$ поделится на $c$, а прогнозы, остатки и $R^2$ не изменятся
+\end{itemize}
+
+\subsection{Задачи для самостоятельного решения}
+
+\begin{enumerate}
+    \item Показать, что в модели без константы $y_i = \beta x_i + \varepsilon_i$ МНК-оценка равна $\hat{\beta} = \dfrac{\sum x_i y_i}{\sum x_i^2}$
+    \item Показать, что в модели без константы, вообще говоря, $\sum \hat{e_i} \neq 0$, разложение $TSS = RSS + ESS$ не выполняется, а $R^2$, посчитанный по формуле $1 - RSS / TSS$, может оказаться отрицательным
+    \item Все $y_i$ увеличили на константу $c$. Как изменятся $\hat{\beta_1}$, $\hat{\beta_2}$, $RSS$ и $R^2$?
+    \item Показать, что $\hat{\beta_2} = sCorr(x, y) \cdot \sqrt{\dfrac{sVar(y)}{sVar(x)}}$
+    \item Взять датасет \texttt{cars} из лекции, построить регрессию длины тормозного пути на скорость и проинтерпретировать оба коэффициента. Имеет ли содержательный смысл $\hat{\beta_1}$?
+\end{enumerate}
+
+\medskip\noindent\textbf{Литература:} \cite{magnus,greene,sm-mse-resid,torch-grad,r-cars,r-swiss}.
+

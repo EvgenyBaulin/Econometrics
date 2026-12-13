@@ -1,0 +1,4 @@
+numpy>=1.26
+pandas>=2.2
+plotly>=6
+statsmodels>=0.15,<0.16
