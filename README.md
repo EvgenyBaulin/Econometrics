@@ -1,20 +1,38 @@
-# Курс "Эконометрика" на ФТиАД 2026
+# Курс «Эконометрика» на ФТиАД, 2026/2027
 
-В папке Notes можете найти заметки, лекции и разную теорию по курсу:
+Конспект лекций и семинаров, теория для подготовки к контрольной и материалы курса.
 
-- `Notes/main.tex`, `Notes/main.pdf` — конспект (текст по занятиям лежит в `Notes/sections/`)
-- `Notes/exam_prep.pdf` — теория курса по темам для подготовки к контрольной (формулы, типовые задачи с решениями, шпаргалки)
-- `Notes/data/` — датасеты, `Notes/seminar01…08/` — ноутбуки и данные семинаров
-- `Notes/materials/` — слайды лекций, материалы курса, пробная контрольная, старые версии файлов
+## Что где лежит
 
-Сборка: `cd Notes && latexmk -xelatex -outdir=out main.tex && cp out/main.pdf main.pdf`
+| Путь | Содержимое |
+| --- | --- |
+| [`Notes/main.pdf`](Notes/main.pdf) | Полный конспект: лекции 1–7, семинары 1–8, разбор пробной контрольной |
+| [`Notes/exam_prep.pdf`](Notes/exam_prep.pdf) | Теория по темам для подготовки к контрольной: формулы, типовые задачи с решениями, вопросы «верно/неверно», шпаргалки |
+| `Notes/sections/` | Исходники конспекта по занятиям (`main.tex` собирает их вместе) |
+| `Notes/data/` | Датасеты, используемые в конспекте |
+| `Notes/seminar01` … `Notes/seminar08` | Ноутбуки и данные семинаров (семинар 6 входит в `seminar05`) |
+| `Notes/materials/lectures/` | Слайды лекций |
+| `Notes/materials/course/` | Описание курса и пробная контрольная |
+| `Notes/materials/archive/` | Архивы и старые версии файлов |
 
-Ссылки:
+## Сборка PDF
 
-- [https://drive.google.com/drive/folders/1e8s9vTZWyk2HHJh6tHfEJ-FtTs13sTG0](Google Drive)
-- [https://t.me/ftiad_econ](Telegram канал @ftiad_econ)
-- [https://t.me/ann_zhi](Telegram преподавателя @ann_zhi)
+Нужен TeX с XeLaTeX и `latexmk`:
 
-Папка Homeworks скрыта до окончания курса
+```bash
+cd Notes
+latexmk -xelatex -outdir=out main.tex && cp out/main.pdf main.pdf
+latexmk -xelatex -outdir=out exam_prep.tex && cp out/exam_prep.pdf exam_prep.pdf
+```
 
-В случае ошибок, желания дополнить или сделать что-то ещё — просьба писать в Telegram: @tarakan_tuc
+Код из конспекта запускается из папки `Notes`; зависимости Python перечислены в `requirements.txt`.
+
+## Ссылки
+
+- [Google Drive с материалами курса](https://drive.google.com/drive/folders/1e8s9vTZWyk2HHJh6tHfEJ-FtTs13sTG0)
+- [Telegram-канал курса @ftiad_econ](https://t.me/ftiad_econ)
+- [Telegram преподавателя @ann_zhi](https://t.me/ann_zhi)
+
+Папка `Homeworks` скрыта до окончания курса.
+
+Нашли ошибку или хотите что-то дополнить — пишите в Telegram: [@tarakan_tuc](https://t.me/tarakan_tuc)
